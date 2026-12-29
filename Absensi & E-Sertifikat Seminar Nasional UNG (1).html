@@ -1,0 +1,3003 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Absensi & E-Sertifikat Seminar Nasional - S3 Pendidikan IPA UNG</title>
+
+  <!-- Framework & Library Eksternal -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Google Fonts Elegan untuk Penulisan Nama di E-Sertifikat -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Great+Vibes&family=Montserrat:ital,wght@0,400;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --navy: #0D244F;
+      --gold: #D4AF37;
+    }
+
+    body {
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background-color: #f3f6fa;
+    }
+
+    .bg-navy { background-color: #0D244F; }
+    .text-navy { color: #0D244F; }
+    .border-navy { border-color: #0D244F; }
+    .bg-gold { background-color: #D4AF37; }
+    .text-gold { color: #D4AF37; }
+    .border-gold { border-color: #D4AF37; }
+
+    canvas#signature-pad {
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* Styling Area Pratinjau Sertifikat & Drag Kalibrasi */
+    .cert-stage {
+      position: relative;
+      width: 100%;
+      overflow: hidden;
+      background-color: #e5e7eb;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .cert-stage img.cert-bg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+
+    .cert-text-layer {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+      line-height: 1.05;
+      text-align: center;
+      pointer-events: none;
+      text-shadow: 0 0 1px rgba(255, 255, 255, 0.25);
+    }
+
+    .cert-stage.is-calibrating .cert-text-layer {
+      pointer-events: auto;
+      cursor: grab;
+      padding: 2px 10px;
+      border: 1.5px dashed rgba(212, 175, 55, 0.9);
+      background-color: rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+      touch-action: none;
+    }
+
+    .cert-stage.is-calibrating .cert-text-layer:hover,
+    .cert-stage.is-calibrating .cert-text-layer.is-dragging {
+      border-color: #0D244F;
+      background-color: rgba(212, 175, 55, 0.18);
+      cursor: grabbing;
+    }
+
+    .calib-snap-guide-x {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+      border-left: 1.5px dashed #ef4444;
+      pointer-events: none;
+      display: none;
+      z-index: 20;
+    }
+
+    .calib-snap-guide-x.active {
+      display: block;
+    }
+
+    /* Styling Kontrol Slider Modern */
+    input[type="range"].cert-slider {
+      accent-color: #0D244F;
+    }
+
+    /* Area Cetak Tersembunyi di Layar Normal */
+    #print-area,
+    #certificate-print-area {
+      display: none;
+    }
+
+    /* Pengaturan Cetak Multi-Mode (Daftar Hadir vs Sertifikat Full-Bleed) */
+    @media print {
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      /* Mode A: Cetak PDF Daftar Hadir */
+      body.print-mode-attendance #print-area {
+        display: block !important;
+      }
+      body.print-mode-attendance #certificate-print-area {
+        display: none !important;
+      }
+
+      /* Mode B: Cetak Sertifikat 1 Halaman Penuh */
+      body.print-mode-certificate #certificate-print-area {
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: #ffffff !important;
+        page-break-after: avoid;
+        break-after: avoid;
+      }
+      body.print-mode-certificate #print-area {
+        display: none !important;
+      }
+
+      #certificate-print-stage {
+        position: relative;
+        overflow: hidden;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+      #certificate-print-stage img.cert-bg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: fill;
+      }
+
+      table.print-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 10pt;
+      }
+      table.print-table thead {
+        display: table-header-group;
+      }
+      table.print-table tr {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+      table.print-table th,
+      table.print-table td {
+        border: 1px solid #1f2937;
+        padding: 6px 8px;
+        vertical-align: middle;
+      }
+      table.print-table th {
+        background-color: #0D244F !important;
+        color: #ffffff !important;
+        text-align: center;
+      }
+      .signature-block {
+        page-break-inside: avoid;
+        break-inside: avoid;
+        margin-top: 24px;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col text-gray-800">
+
+  <!-- ================= HEADER ================= -->
+  <header class="bg-navy text-white border-b-4 border-gold shadow-lg no-print">
+    <div class="max-w-4xl mx-auto px-4 py-6">
+      <div class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
+        <!-- Slot Logo UNG -->
+        <div class="w-20 h-20 rounded-full bg-white p-1.5 shadow-md flex items-center justify-center shrink-0 border-2 border-gold overflow-hidden">
+          <img id="ung-logo" src="https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/Logo_UNG.png/240px-Logo_UNG.png"
+               onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+               alt="Logo UNG" class="w-full h-full object-contain" />
+          <div class="hidden w-full h-full items-center justify-center text-navy font-extrabold text-lg">UNG</div>
+        </div>
+        <div>
+          <p class="text-xs sm:text-sm font-semibold tracking-wider uppercase text-gold">
+            Universitas Negeri Gorontalo • Pascasarjana • Program Studi S3 Pendidikan IPA
+          </p>
+          <h1 class="text-xl sm:text-2xl font-bold mt-1 leading-snug">
+            SEMINAR NASIONAL
+          </h1>
+          <p class="text-sm sm:text-base text-gray-200 mt-1">
+            Inovasi Pedagogical Content Knowledge (PCK) dalam Pembelajaran IPA: Diseminasi Praktik Baik Gamifikasi untuk Membangun Literasi Sains
+          </p>
+        </div>
+      </div>
+
+      <!-- Info Pelaksanaan -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-5 pt-4 border-t border-white/20 text-xs sm:text-sm">
+        <div class="flex items-center justify-center sm:justify-start gap-2">
+          <i class="fa-regular fa-calendar text-gold"></i>
+          <span>Rabu, 30 Desember 2026</span>
+        </div>
+        <div class="flex items-center justify-center sm:justify-start gap-2">
+          <i class="fa-regular fa-clock text-gold"></i>
+          <span>08.00 WITA s/d Selesai</span>
+        </div>
+        <div class="flex items-center justify-center sm:justify-start gap-2">
+          <i class="fa-solid fa-video text-gold"></i>
+          <span>Via Zoom Meeting Daring (Online)</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= KONTEN UTAMA ================= -->
+  <main class="flex-grow max-w-5xl w-full mx-auto px-4 py-8 no-print">
+
+    <!-- Accordion Info Narasumber -->
+    <details class="max-w-4xl mx-auto bg-white rounded-xl shadow-sm border border-gray-200 mb-6 overflow-hidden">
+      <summary class="px-5 py-3.5 bg-gray-50 cursor-pointer font-semibold text-navy flex items-center justify-between hover:bg-gray-100 transition">
+        <span><i class="fa-solid fa-users text-gold mr-2"></i>Daftar Keynote Speaker, Narasumber & Panelis</span>
+        <i class="fa-solid fa-chevron-down text-xs text-gray-500"></i>
+      </summary>
+      <div class="p-5 text-sm space-y-3 border-t border-gray-100">
+        <div>
+          <h3 class="font-bold text-navy">Sambutan / Keynote Speaker:</h3>
+          <ul class="list-disc list-inside text-gray-700 mt-1 space-y-0.5">
+            <li>Prof. Dr. Ir. Eduart Wolok, S.T., M.T., IPU., ASEAN, Eng. (Rektor Universitas Negeri Gorontalo)</li>
+            <li>Prof. Dr. Ir. Mahludin H. Baruwadi, M.P. (Direktur Pascasarjana UNG)</li>
+            <li>Prof. Dr. Frida Maryati Yusuf, M.Pd. (Koordinator Prodi S3 Pendidikan IPA)</li>
+          </ul>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-100">
+          <div>
+            <h3 class="font-bold text-navy">Narasumber:</h3>
+            <ul class="list-disc list-inside text-gray-700 mt-1 space-y-0.5">
+              <li>Prof. Dr. Saprudin, S.Pd., M.Pd. (Pembicara Tamu)</li>
+              <li>Abdul Rahman Utina, S.Pd., M.Pd. (Pembicara Utama)</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="font-bold text-navy">Panelis:</h3>
+            <p class="text-gray-700 mt-1">Fatma Hamid, Nurlaela Muhammad, Winda A. Uno, Sumarni Sahjat</p>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- ================= FORMULIR ABSENSI PESERTA ================= -->
+    <section id="form-section" class="max-w-4xl mx-auto bg-white rounded-2xl shadow-md border-t-4 border-navy p-6 sm:p-8">
+      <div class="mb-6">
+        <h2 class="text-xl font-bold text-navy flex items-center gap-2">
+          <i class="fa-solid fa-clipboard-check text-gold"></i> Formulir Daftar Hadir Peserta
+        </h2>
+        <p class="text-sm text-gray-500 mt-1">Isi data dengan benar. Setelah dikirim, tombol <b>Cetak / Simpan E-Sertifikat</b> akan langsung muncul otomatis.</p>
+      </div>
+
+      <form id="absensi-form" class="space-y-5">
+        <div>
+          <label class="block text-sm font-semibold text-navy mb-1">
+            Nama Lengkap beserta Gelar <span class="text-red-500">*</span>
+          </label>
+          <input type="text" id="nama" required placeholder="Contoh: Dr. Budi Santoso, M.Pd."
+                 class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#0D244F] focus:border-[#0D244F] outline-none transition" />
+          <p class="text-xs text-amber-700 mt-1"><i class="fa-solid fa-circle-info mr-1"></i>Pastikan ejaan, huruf besar/kecil, dan gelar benar karena akan langsung dicetak pada e-sertifikat.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-semibold text-navy mb-1">
+              Instansi / Afiliasi / Sekolah / Kampus <span class="text-red-500">*</span>
+            </label>
+            <input type="text" id="instansi" required placeholder="Contoh: Universitas Negeri Gorontalo"
+                   class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#0D244F] outline-none" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-navy mb-1">
+              Kategori Peserta <span class="text-red-500">*</span>
+            </label>
+            <select id="kategori" required
+                    class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#0D244F] outline-none bg-white">
+              <option value="" disabled selected>Pilih Kategori</option>
+              <option value="Mahasiswa S1">Mahasiswa S1</option>
+              <option value="Mahasiswa S2">Mahasiswa S2</option>
+              <option value="Mahasiswa S3">Mahasiswa S3</option>
+              <option value="Dosen">Dosen</option>
+              <option value="Guru">Guru</option>
+              <option value="Umum">Umum</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-semibold text-navy mb-1">
+              Nomor WhatsApp Aktif <span class="text-red-500">*</span>
+            </label>
+            <input type="tel" id="whatsapp" required placeholder="Contoh: 081234567890"
+                   class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#0D244F] outline-none" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-navy mb-1">
+              Alamat Email Aktif <span class="text-red-500">*</span>
+            </label>
+            <input type="email" id="email" required placeholder="Contoh: nama@email.com"
+                   class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#0D244F] outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-navy mb-1">
+            Asal Provinsi / Kota <span class="text-red-500">*</span>
+          </label>
+          <input type="text" id="asal" required placeholder="Contoh: Gorontalo / Kota Gorontalo"
+                 class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#0D244F] outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-navy mb-1">
+            Kesan / Pertanyaan Singkat untuk Narasumber <span class="text-gray-400 font-normal">(Opsional)</span>
+          </label>
+          <textarea id="pertanyaan" rows="2" placeholder="Tuliskan pertanyaan atau kesan Anda di sini..."
+                    class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#0D244F] outline-none"></textarea>
+        </div>
+
+        <!-- Tanda Tangan Digital -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-sm font-semibold text-navy">
+              Tanda Tangan Digital <span class="text-red-500">*</span>
+            </label>
+            <button type="button" id="clear-sig"
+                    class="text-xs font-semibold text-red-600 hover:text-red-800 flex items-center gap-1">
+              <i class="fa-solid fa-rotate-left"></i> Hapus / Ulangi
+            </button>
+          </div>
+          <div class="border-2 border-dashed border-gray-300 rounded-xl bg-gray-50 overflow-hidden">
+            <canvas id="signature-pad" class="w-full h-44 block"></canvas>
+          </div>
+          <p class="text-xs text-gray-500 mt-1">Gunakan jari (layar sentuh) atau mouse untuk menandatangani kotak di atas.</p>
+        </div>
+
+        <button type="submit" id="btn-submit"
+                class="w-full bg-navy hover:bg-[#163673] text-white font-bold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-base">
+          <i class="fa-solid fa-paper-plane text-gold"></i> Kirim Daftar Hadir
+        </button>
+      </form>
+    </section>
+
+    <!-- ================= KARTU BUKTI KEHADIRAN & E-SERTIFIKAT ================= -->
+    <section id="receipt-section" class="hidden max-w-4xl mx-auto space-y-6">
+
+      <!-- Banner Sukses -->
+      <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-3 text-center sm:text-left shadow-sm">
+        <div class="w-11 h-11 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 text-lg">
+          <i class="fa-solid fa-check"></i>
+        </div>
+        <div class="flex-grow">
+          <h3 class="font-bold text-emerald-900">Absensi Berhasil Disimpan & E-Sertifikat Siap Dicetak!</h3>
+          <p class="text-xs sm:text-sm text-emerald-800">Nama Anda telah terisi secara otomatis pada sertifikat di bawah ini. Silakan klik <b>Cetak Sertifikat</b> atau <b>Simpan Sertifikat</b>.</p>
+        </div>
+      </div>
+
+      <!-- KARTU E-SERTIFIKAT OTOMATIS -->
+      <div class="bg-white rounded-2xl shadow-lg border-t-4 border-gold p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-lg font-bold text-navy flex items-center gap-2">
+              <i class="fa-solid fa-award text-gold"></i> E-Sertifikat Peserta Otomatis
+            </h3>
+            <p class="text-xs text-gray-500">Pratinjau langsung dengan nama Anda yang sudah terisi otomatis.</p>
+          </div>
+          <span id="receipt-cert-source-badge" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-navy border border-blue-100">
+            <i class="fa-solid fa-spinner fa-spin"></i> Memuat template...
+          </span>
+        </div>
+
+        <!-- Stage Pratinjau Sertifikat -->
+        <div class="rounded-xl overflow-hidden border-2 border-gray-200 shadow-inner bg-gray-100 relative">
+          <div id="receipt-cert-stage" class="cert-stage mx-auto" style="aspect-ratio: 297 / 210;">
+            <div id="receipt-cert-loading" class="absolute inset-0 flex flex-col items-center justify-center bg-gray-100 text-gray-500 text-sm z-10">
+              <i class="fa-solid fa-circle-notch fa-spin text-2xl text-navy mb-2"></i>
+              <span>Menyiapkan sertifikat atas nama Anda...</span>
+            </div>
+            <img id="receipt-cert-img" alt="Pratinjau Sertifikat" class="cert-bg hidden" />
+            <div id="receipt-cert-overlay-nama" class="cert-text-layer hidden"></div>
+            <div id="receipt-cert-overlay-instansi" class="cert-text-layer hidden"></div>
+            <div id="receipt-cert-overlay-nomor" class="cert-text-layer hidden"></div>
+          </div>
+        </div>
+
+        <!-- Tombol Utama Cetak & Simpan Sertifikat -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <button type="button" id="btn-print-certificate"
+                  class="bg-gold hover:bg-[#c19c2c] text-navy font-extrabold py-3 px-4 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-sm">
+            <i class="fa-solid fa-print"></i> Cetak Sertifikat
+          </button>
+          <button type="button" id="btn-download-cert-pdf"
+                  class="bg-navy hover:bg-[#163673] text-white font-bold py-3 px-4 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-sm">
+            <i class="fa-solid fa-file-pdf text-gold"></i> Simpan Sertifikat (PDF)
+          </button>
+          <button type="button" id="btn-download-cert-png"
+                  class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-sm">
+            <i class="fa-solid fa-image"></i> Simpan Sertifikat (PNG)
+          </button>
+        </div>
+
+        <p class="text-[11px] text-center text-gray-500">
+          <i class="fa-solid fa-lightbulb text-amber-500 mr-1"></i>
+          Tips: Klik <b>Cetak Sertifikat</b> lalu pilih tujuan <i>"Simpan sebagai PDF" (Save as PDF)</i> dengan orientasi Landscape dan margin <i>None</i> untuk hasil terbaik.
+        </p>
+      </div>
+
+      <!-- KARTU BUKTI KEHADIRAN DIGITAL -->
+      <div id="attendance-card" class="bg-white rounded-2xl shadow-lg overflow-hidden border-2 border-gold max-w-xl mx-auto">
+        <div class="bg-navy text-white p-5 text-center border-b-4 border-gold">
+          <p class="text-xs uppercase tracking-widest text-gold font-semibold">Universitas Negeri Gorontalo</p>
+          <h3 class="text-lg font-bold mt-1">BUKTI KEHADIRAN DIGITAL</h3>
+          <p class="text-xs text-gray-200 mt-0.5">Seminar Nasional Program Studi S3 Pendidikan IPA</p>
+        </div>
+        <div class="p-6 space-y-4">
+          <div class="text-center">
+            <span class="inline-block bg-green-100 text-green-800 text-xs font-bold px-3 py-1 rounded-full">
+              <i class="fa-solid fa-circle-check mr-1"></i> TERVERIFIKASI HADIR
+            </span>
+          </div>
+          <div class="border-t border-b border-gray-200 py-4 space-y-2 text-sm">
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">No. Registrasi</span>
+              <span id="card-id" class="font-bold text-navy">-</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Nama Peserta</span>
+              <span id="card-nama" class="font-bold text-right text-gray-900">-</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Instansi</span>
+              <span id="card-instansi" class="font-medium text-right text-gray-800">-</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Kategori</span>
+              <span id="card-kategori" class="font-medium text-gray-800">-</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Waktu Absen</span>
+              <span id="card-time" class="font-medium text-gray-800">-</span>
+            </div>
+          </div>
+          <p class="text-xs text-center text-gray-500">
+            Rabu, 30 Desember 2026 • Via Zoom Meeting<br />
+            Simpan kartu ini sebagai bukti kehadiran resmi Anda.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap justify-center gap-3">
+        <button id="btn-download-card"
+                class="bg-navy hover:bg-[#163673] text-white font-semibold px-5 py-2.5 rounded-lg shadow flex items-center gap-2 text-sm">
+          <i class="fa-solid fa-download text-gold"></i> Unduh Bukti Hadir (PNG)
+        </button>
+        <button id="btn-back-form"
+                class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold px-5 py-2.5 rounded-lg text-sm">
+          Isi Absensi Lain
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= DASHBOARD ADMIN ================= -->
+    <section id="admin-section" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
+        <div>
+          <h2 class="text-xl font-bold text-navy"><i class="fa-solid fa-gauge-high text-gold mr-2"></i>Dashboard Admin Rekapitulasi</h2>
+          <p id="admin-subtitle" class="text-xs text-gray-500">Data real-time & manajemen cetak sertifikat peserta</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-open-cert-config" class="bg-gold hover:bg-[#c19c2c] text-navy px-3.5 py-2 rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+            <i class="fa-solid fa-sliders"></i> Atur Sertifikat
+          </button>
+          <button id="btn-show-gas-code" class="bg-purple-700 hover:bg-purple-800 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+            <i class="fa-solid fa-code"></i> Kode Apps Script
+          </button>
+          <button id="btn-refresh-admin" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+            <i class="fa-solid fa-arrows-rotate"></i> Refresh
+          </button>
+          <button id="btn-export-excel" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+            <i class="fa-solid fa-file-excel"></i> Unduh Excel
+          </button>
+          <button id="btn-print-pdf" class="bg-navy hover:bg-[#163673] text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+            <i class="fa-solid fa-print text-gold"></i> Cetak PDF Daftar Hadir
+          </button>
+          <button id="btn-close-admin" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-3.5 py-2 rounded-lg text-xs font-semibold">
+            Tutup
+          </button>
+        </div>
+      </div>
+
+      <!-- Statistik Ringkas -->
+      <div id="admin-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+      <!-- Filter & Pencarian -->
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col sm:flex-row gap-3">
+        <input type="text" id="admin-search" placeholder="Cari nama, instansi, email, atau asal..."
+               class="flex-grow px-3.5 py-2 rounded-lg border border-gray-300 text-sm outline-none focus:ring-2 focus:ring-[#0D244F]" />
+        <select id="admin-filter-kategori"
+                class="px-3.5 py-2 rounded-lg border border-gray-300 text-sm outline-none bg-white">
+          <option value="">Semua Kategori</option>
+          <option value="Mahasiswa S1">Mahasiswa S1</option>
+          <option value="Mahasiswa S2">Mahasiswa S2</option>
+          <option value="Mahasiswa S3">Mahasiswa S3</option>
+          <option value="Dosen">Dosen</option>
+          <option value="Guru">Guru</option>
+          <option value="Umum">Umum</option>
+        </select>
+      </div>
+
+      <!-- Tabel Rekap -->
+      <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
+        <table class="w-full text-left text-xs sm:text-sm">
+          <thead class="bg-navy text-white">
+            <tr>
+              <th class="p-3">No</th>
+              <th class="p-3">ID & Waktu</th>
+              <th class="p-3">Nama & Email</th>
+              <th class="p-3">Instansi & Asal</th>
+              <th class="p-3">Kategori</th>
+              <th class="p-3">WhatsApp</th>
+              <th class="p-3 text-center">TTD</th>
+              <th class="p-3 text-center">Sertifikat</th>
+            </tr>
+          </thead>
+          <tbody id="admin-table-body" class="divide-y divide-gray-200">
+            <tr><td colspan="8" class="p-6 text-center text-gray-400">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= PANEL KALIBRASI & TEMPLATE SERTIFIKAT (ADMIN) ================= -->
+    <section id="admin-cert-section" class="hidden space-y-5">
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-navy flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-gold"></i> Pengaturan & Kalibrasi E-Sertifikat
+          </h2>
+          <p class="text-xs text-gray-500 mt-0.5">Geser teks langsung di atas gambar sertifikat atau atur melalui kontrol agar posisi nama tepat di kolom kosong.</p>
+        </div>
+        <button id="btn-back-to-admin" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+          <i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Kolom Kiri: Pratinjau Interaktif & Drag-and-Drop -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="calib-status-badge" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-blue-50 text-navy border border-blue-200">
+                <i class="fa-solid fa-circle-info"></i> Memuat status template...
+              </span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btn-center-nama" class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-gray-300 hover:bg-gray-100 text-navy">
+                  <i class="fa-solid fa-align-center mr-1"></i> Tengah X (50%)
+                </button>
+                <button type="button" id="btn-test-print-cert" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-gold hover:bg-[#c19c2c] text-navy">
+                  <i class="fa-solid fa-print mr-1"></i> Uji Cetak
+                </button>
+              </div>
+            </div>
+
+            <!-- Warning Box jika Google Drive CORS / Private -->
+            <div id="calib-warning-box" class="hidden bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-xs leading-relaxed"></div>
+
+            <!-- Stage Drag & Drop -->
+            <div class="rounded-xl overflow-hidden border-2 border-navy/20 bg-gray-100 shadow-inner">
+              <div id="calib-cert-stage" class="cert-stage is-calibrating mx-auto" style="aspect-ratio: 297 / 210;">
+                <div id="calib-snap-x" class="calib-snap-guide-x"></div>
+                <img id="calib-cert-img" alt="Kalibrasi Sertifikat" class="cert-bg" />
+                <div id="calib-overlay-nama" data-layer="nama" class="cert-text-layer" title="Geser untuk memindahkan Nama"></div>
+                <div id="calib-overlay-instansi" data-layer="instansi" class="cert-text-layer hidden" title="Geser untuk memindahkan Instansi"></div>
+                <div id="calib-overlay-nomor" data-layer="nomor" class="cert-text-layer hidden" title="Geser untuk memindahkan Nomor Sertifikat"></div>
+              </div>
+            </div>
+
+            <!-- Input Uji Nama -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-1">
+              <div class="sm:col-span-8">
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Teks Contoh Nama (untuk uji tampilan)</label>
+                <input type="text" id="calib-sample-nama" value="Dr. Budi Santoso, S.Pd., M.Pd."
+                       class="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-sm outline-none focus:ring-2 focus:ring-[#0D244F]" />
+              </div>
+              <div class="sm:col-span-4">
+                <button type="button" id="btn-test-long-name"
+                        class="w-full text-xs font-semibold py-2 px-2 rounded-lg border border-gray-300 hover:bg-gray-100 text-navy">
+                  Uji Nama Panjang
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sumber File Template -->
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 space-y-3">
+            <h3 class="font-bold text-sm text-navy flex items-center gap-2">
+              <i class="fa-solid fa-folder-open text-gold"></i> Sumber Dokumen Template Sertifikat
+            </h3>
+            <div>
+              <label class="block text-xs font-semibold text-gray-600 mb-1">Link atau File ID Google Drive</label>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input type="text" id="calib-drive-input"
+                       value="https://drive.google.com/file/d/1BZjjrdcFoBfsWYOWY7Qepj_tUe5tgAEc/view?usp=drive_link"
+                       class="flex-grow px-3 py-2 rounded-lg border border-gray-300 text-xs outline-none focus:ring-2 focus:ring-[#0D244F]" />
+                <button type="button" id="btn-load-drive"
+                        class="bg-navy hover:bg-[#163673] text-white text-xs font-semibold px-4 py-2 rounded-lg shrink-0">
+                  <i class="fa-brands fa-google-drive text-gold mr-1"></i> Muat Drive
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 mt-2 text-xs">
+                <a id="calib-open-drive-link" href="https://drive.google.com/file/d/1BZjjrdcFoBfsWYOWY7Qepj_tUe5tgAEc/view?usp=drive_link" target="_blank" rel="noopener noreferrer"
+                   class="text-blue-700 hover:underline font-semibold">
+                  <i class="fa-solid fa-arrow-up-right-from-square mr-1"></i>Buka File di Google Drive
+                </a>
+                <span class="text-gray-400">•</span>
+                <span class="text-gray-500">Pastikan akses berbagi disetel ke <i>"Siapa saja yang memiliki link"</i></span>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-gray-100 flex flex-wrap gap-2 items-center">
+              <label class="cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-upload"></i> Upload File Lokal (PNG / JPG / PDF)
+                <input type="file" id="calib-upload-input" accept=".png,.jpg,.jpeg,.webp,.pdf" class="hidden" />
+              </label>
+              <button type="button" id="btn-clear-uploaded-template" class="hidden text-xs font-semibold px-3 py-2 rounded-lg border border-red-300 text-red-700 hover:bg-red-50">
+                <i class="fa-solid fa-trash mr-1"></i> Hapus File Upload
+              </button>
+              <button type="button" id="btn-use-fallback-template" class="text-xs font-semibold px-3 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100">
+                Gunakan Template UNG Bawaan
+              </button>
+            </div>
+            <p class="text-[11px] text-gray-500">
+              Catatan: Mengunggah file PDF/PNG/JPG lokal menghasilkan kualitas tajam & unduhan PNG/PDF instan tanpa batasan CORS di browser ini. Untuk peserta di perangkat lain, hubungkan <b>Kode Apps Script</b> agar file Google Drive terbaca otomatis tanpa CORS.
+            </p>
+          </div>
+        </div>
+
+        <!-- Kolom Kanan: Kontrol Posisi & Tipografi -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 space-y-4">
+            <h3 class="font-bold text-sm text-navy border-b pb-2 flex items-center gap-2">
+              <i class="fa-solid fa-font text-gold"></i> Pengaturan Nama Peserta
+            </h3>
+
+            <!-- Posisi Y & X -->
+            <div class="space-y-3 text-xs">
+              <div>
+                <div class="flex justify-between font-semibold text-gray-700 mb-1">
+                  <span>Posisi Vertikal (Y%)</span>
+                  <span id="val-nama-y" class="text-navy">30.2%</span>
+                </div>
+                <input type="range" id="ctrl-nama-y" min="5" max="95" step="0.2" class="cert-slider w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between font-semibold text-gray-700 mb-1">
+                  <span>Posisi Horizontal (X%)</span>
+                  <span id="val-nama-x" class="text-navy">50.0%</span>
+                </div>
+                <input type="range" id="ctrl-nama-x" min="5" max="95" step="0.2" class="cert-slider w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between font-semibold text-gray-700 mb-1">
+                  <span>Ukuran Huruf (Basis 1200px)</span>
+                  <span id="val-nama-size" class="text-navy">46 px</span>
+                </div>
+                <input type="range" id="ctrl-nama-size" min="16" max="110" step="1" class="cert-slider w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between font-semibold text-gray-700 mb-1">
+                  <span>Lebar Maksimum (Auto-Kecil jika Panjang)</span>
+                  <span id="val-nama-maxw" class="text-navy">74%</span>
+                </div>
+                <input type="range" id="ctrl-nama-maxw" min="30" max="95" step="1" class="cert-slider w-full" />
+              </div>
+            </div>
+
+            <!-- Font & Format -->
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label class="block font-semibold text-gray-700 mb-1">Jenis Huruf</label>
+                <select id="ctrl-nama-font" class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white outline-none">
+                  <option value="Playfair Display">Playfair Display (Serif)</option>
+                  <option value="Cinzel">Cinzel (Klasik Resmi)</option>
+                  <option value="Great Vibes">Great Vibes (Kaligrafi)</option>
+                  <option value="Montserrat">Montserrat (Modern)</option>
+                  <option value="Georgia">Georgia</option>
+                  <option value="Times New Roman">Times New Roman</option>
+                  <option value="Arial">Arial</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold text-gray-700 mb-1">Format Huruf</label>
+                <select id="ctrl-nama-transform" class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white outline-none">
+                  <option value="none">Sesuai Input Peserta</option>
+                  <option value="uppercase">KAPITAL SEMUA</option>
+                  <option value="titlecase">Awal Kata Besar</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Bold, Italic, Warna -->
+            <div class="flex flex-wrap items-center justify-between gap-3 text-xs pt-1">
+              <div class="flex items-center gap-3">
+                <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                  <input type="checkbox" id="ctrl-nama-bold" class="rounded accent-[#0D244F]" /> Tebal (Bold)
+                </label>
+                <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                  <input type="checkbox" id="ctrl-nama-italic" class="rounded accent-[#0D244F]" /> Miring
+                </label>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-semibold text-gray-700 mr-1">Warna:</span>
+                <input type="color" id="ctrl-nama-color" class="w-7 h-7 rounded cursor-pointer border border-gray-300 p-0" />
+                <button type="button" data-color="#0B3E36" class="color-swatch w-5 h-5 rounded-full border border-gray-300" style="background:#0B3E36" title="Hijau Tua Sertifikat"></button>
+                <button type="button" data-color="#0D244F" class="color-swatch w-5 h-5 rounded-full border border-gray-300" style="background:#0D244F" title="Navy UNG"></button>
+                <button type="button" data-color="#111827" class="color-swatch w-5 h-5 rounded-full border border-gray-300" style="background:#111827" title="Hitam"></button>
+                <button type="button" data-color="#9A7209" class="color-swatch w-5 h-5 rounded-full border border-gray-300" style="background:#9A7209" title="Emas Gelap"></button>
+                <button type="button" data-color="#FFFFFF" class="color-swatch w-5 h-5 rounded-full border border-gray-400" style="background:#FFFFFF" title="Putih"></button>
+              </div>
+            </div>
+
+            <!-- Opsional: Instansi & Nomor Sertifikat -->
+            <details class="border-t pt-3 text-xs">
+              <summary class="font-bold text-navy cursor-pointer flex items-center justify-between">
+                <span><i class="fa-solid fa-plus-circle text-gold mr-1"></i> Teks Tambahan Opsional (Instansi & No. Sertifikat)</span>
+                <i class="fa-solid fa-chevron-down text-gray-400"></i>
+              </summary>
+              <div class="pt-3 space-y-4">
+                <!-- Instansi -->
+                <div class="bg-gray-50 p-3 rounded-lg space-y-2 border">
+                  <label class="inline-flex items-center gap-2 font-bold text-navy cursor-pointer">
+                    <input type="checkbox" id="ctrl-instansi-enabled" class="accent-[#0D244F]" /> Tampilkan Instansi Peserta
+                  </label>
+                  <div class="grid grid-cols-2 gap-2">
+                    <label>Y%: <span id="val-instansi-y">53%</span>
+                      <input type="range" id="ctrl-instansi-y" min="5" max="95" step="0.2" class="cert-slider w-full" />
+                    </label>
+                    <label>Ukuran: <span id="val-instansi-size">22</span>
+                      <input type="range" id="ctrl-instansi-size" min="12" max="60" step="1" class="cert-slider w-full" />
+                    </label>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <input type="color" id="ctrl-instansi-color" class="w-6 h-6 rounded border" />
+                    <label class="inline-flex items-center gap-1"><input type="checkbox" id="ctrl-instansi-bold" /> Bold</label>
+                    <label class="inline-flex items-center gap-1"><input type="checkbox" id="ctrl-instansi-italic" /> Italic</label>
+                  </div>
+                </div>
+
+                <!-- Nomor Sertifikat -->
+                <div class="bg-gray-50 p-3 rounded-lg space-y-2 border">
+                  <label class="inline-flex items-center gap-2 font-bold text-navy cursor-pointer">
+                    <input type="checkbox" id="ctrl-nomor-enabled" class="accent-[#0D244F]" /> Tampilkan Nomor Sertifikat
+                  </label>
+                  <input type="text" id="ctrl-nomor-format" placeholder="Nomor: {ID}/S3-IPA/UNG/2026"
+                         class="w-full px-2.5 py-1.5 rounded border border-gray-300 bg-white text-xs" />
+                  <div class="grid grid-cols-2 gap-2">
+                    <label>Y%: <span id="val-nomor-y">27%</span>
+                      <input type="range" id="ctrl-nomor-y" min="5" max="95" step="0.2" class="cert-slider w-full" />
+                    </label>
+                    <label>Ukuran: <span id="val-nomor-size">18</span>
+                      <input type="range" id="ctrl-nomor-size" min="12" max="48" step="1" class="cert-slider w-full" />
+                    </label>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <input type="color" id="ctrl-nomor-color" class="w-6 h-6 rounded border" />
+                    <label class="inline-flex items-center gap-1"><input type="checkbox" id="ctrl-nomor-bold" /> Bold</label>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <!-- Tombol Simpan -->
+            <div class="pt-2 space-y-2">
+              <button type="button" id="btn-save-cert-config"
+                      class="w-full bg-navy hover:bg-[#163673] text-white font-bold py-2.5 rounded-xl shadow flex items-center justify-center gap-2 text-sm">
+                <i class="fa-solid fa-floppy-disk text-gold"></i> Simpan Pengaturan Sertifikat
+              </button>
+              <button type="button" id="btn-copy-cert-json"
+                      class="w-full bg-gray-100 hover:bg-gray-200 text-navy font-semibold py-2 rounded-xl border border-gray-300 flex items-center justify-center gap-2 text-xs">
+                <i class="fa-solid fa-copy"></i> Salin JSON (Untuk Permanen di HTML)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= MODAL PRATINJAU SERTIFIKAT (ADMIN) ================= -->
+  <div id="admin-cert-modal" class="hidden fixed inset-0 z-50 bg-black/70 p-4 flex items-center justify-center no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between border-b pb-3">
+        <div>
+          <h3 class="font-bold text-navy text-lg">E-Sertifikat Peserta</h3>
+          <p id="modal-cert-subtitle" class="text-xs text-gray-500">-</p>
+        </div>
+        <button type="button" id="btn-close-cert-modal" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="rounded-xl overflow-hidden border border-gray-200 bg-gray-100">
+        <div id="modal-cert-stage" class="cert-stage mx-auto" style="aspect-ratio: 297 / 210;">
+          <img id="modal-cert-img" alt="Sertifikat Peserta" class="cert-bg" />
+          <div id="modal-cert-overlay-nama" class="cert-text-layer"></div>
+          <div id="modal-cert-overlay-instansi" class="cert-text-layer hidden"></div>
+          <div id="modal-cert-overlay-nomor" class="cert-text-layer hidden"></div>
+        </div>
+      </div>
+      <div class="flex flex-wrap justify-center gap-3">
+        <button type="button" id="btn-modal-print-cert" class="bg-gold hover:bg-[#c19c2c] text-navy font-extrabold px-5 py-2.5 rounded-xl text-sm flex items-center gap-2">
+          <i class="fa-solid fa-print"></i> Cetak Sertifikat
+        </button>
+        <button type="button" id="btn-modal-pdf-cert" class="bg-navy hover:bg-[#163673] text-white font-semibold px-5 py-2.5 rounded-xl text-sm flex items-center gap-2">
+          <i class="fa-solid fa-file-pdf text-gold"></i> Simpan PDF
+        </button>
+        <button type="button" id="btn-modal-png-cert" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-2.5 rounded-xl text-sm flex items-center gap-2">
+          <i class="fa-solid fa-image"></i> Simpan PNG
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="bg-navy text-gray-300 text-xs py-5 border-t-4 border-gold no-print">
+    <div class="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+      <div>
+        <p class="font-semibold text-white">Narahubung: Ibu Fatma (+62 822-3941-1854) | Pak Abdul (081354621300)</p>
+        <p class="mt-0.5 text-gray-400">&copy; 2026 Program Studi S3 Pendidikan IPA, Pascasarjana Universitas Negeri Gorontalo.</p>
+      </div>
+      <button id="btn-open-admin" class="text-gold hover:underline font-semibold flex items-center gap-1">
+        <i class="fa-solid fa-lock"></i> Admin
+      </button>
+    </div>
+  </footer>
+
+  <!-- ================= AREA CETAK PDF DAFTAR HADIR ================= -->
+  <div id="print-area">
+    <div style="text-align: center; border-bottom: 3px double #0D244F; padding-bottom: 10px; margin-bottom: 14px;">
+      <div style="font-size: 13pt; font-weight: bold; color: #0D244F;">UNIVERSITAS NEGERI GORONTALO</div>
+      <div style="font-size: 11pt; font-weight: bold;">PASCASARJANA • PROGRAM STUDI S3 PENDIDIKAN IPA</div>
+      <div style="font-size: 12pt; font-weight: bold; margin-top: 6px;">DAFTAR HADIR PESERTA SEMINAR NASIONAL</div>
+      <div style="font-size: 9.5pt; margin-top: 2px;">
+        Tema: "Inovasi Pedagogical Content Knowledge (PCK) dalam Pembelajaran IPA: Diseminasi Praktik Baik Gamifikasi untuk Membangun Literasi Sains"
+      </div>
+      <div style="font-size: 9pt; color: #374151; margin-top: 2px;">
+        Rabu, 30 Desember 2026 | 08.00 WITA s/d Selesai | Via Zoom Meeting Daring (Online)
+      </div>
+    </div>
+
+    <table class="print-table">
+      <thead>
+        <tr>
+          <th style="width: 4%;">No</th>
+          <th style="width: 12%;">ID & Waktu</th>
+          <th style="width: 22%;">Nama Lengkap</th>
+          <th style="width: 20%;">Instansi / Afiliasi</th>
+          <th style="width: 11%;">Kategori</th>
+          <th style="width: 13%;">Asal Daerah</th>
+          <th style="width: 18%;">Tanda Tangan</th>
+        </tr>
+      </thead>
+      <tbody id="print-table-body"></tbody>
+    </table>
+
+    <div class="signature-block" style="display: flex; justify-content: flex-end; margin-top: 28px;">
+      <div style="width: 300px; text-align: left; font-size: 10pt;">
+        <div>Gorontalo, 30 Desember 2026</div>
+        <div>Koordinator Program Studi S3 Pendidikan IPA,</div>
+        <div style="height: 65px;"></div>
+        <div style="font-weight: bold; text-decoration: underline;">Prof. Dr. Frida Maryati Yusuf, M.Pd.</div>
+        <div>Pascasarjana Universitas Negeri Gorontalo</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= AREA CETAK SERTIFIKAT 1 HALAMAN PENUH ================= -->
+  <div id="certificate-print-area">
+    <div id="certificate-print-stage">
+      <img id="print-cert-img" alt="Sertifikat" class="cert-bg" />
+      <div id="print-cert-overlay-nama" class="cert-text-layer"></div>
+      <div id="print-cert-overlay-instansi" class="cert-text-layer hidden"></div>
+      <div id="print-cert-overlay-nomor" class="cert-text-layer hidden"></div>
+    </div>
+  </div>
+
+  <!-- ================= SCRIPT APLIKASI ================= -->
+  <script>
+    // =========================================================================
+    // 1. KONFIGURASI UTAMA (EDIT SESUAI KEBUTUHAN DEPLOYMENT)
+    // =========================================================================
+    const GAS_URL = "https://script.google.com/macros/s/PASTE_URL_WEB_APP_ANDA_DI_SINI/exec";
+    const ADMIN_PASSWORD = "UNG2026";
+    const IS_DEMO_MODE = GAS_URL.includes("PASTE_URL_WEB_APP_ANDA_DI_SINI");
+
+    // ID File Google Drive Template Sertifikat (dari tautan terbaru yang Anda lampirkan)
+    const DEFAULT_DRIVE_FILE_ID = "1BZjjrdcFoBfsWYOWY7Qepj_tUe5tgAEc";
+
+    // Versi kalibrasi default (naikkan jika posisi bawaan diperbarui agar cache lama otomatis ikut bergeser)
+    const CERT_CONFIG_VERSION = 3;
+
+    // Konfigurasi default posisi & gaya teks sertifikat (basis lebar virtual 1200px)
+    // Posisi dikalibrasi untuk template Portrait: kolom kosong tepat di antara "Diberikan Kepada :" dan garis emas
+    const DEFAULT_CERT_CONFIG = {
+      configVersion: CERT_CONFIG_VERSION,
+      driveFileId: DEFAULT_DRIVE_FILE_ID,
+      nama: {
+        xPct: 50,
+        yPct: 30.2,
+        fontSize: 46,
+        maxWidthPct: 74,
+        fontFamily: "Playfair Display",
+        transform: "none",
+        bold: true,
+        italic: false,
+        color: "#0B3E36"
+      },
+      instansi: {
+        enabled: false,
+        xPct: 50,
+        yPct: 53,
+        fontSize: 22,
+        maxWidthPct: 74,
+        fontFamily: "Montserrat",
+        transform: "none",
+        bold: false,
+        italic: false,
+        color: "#374151"
+      },
+      nomor: {
+        enabled: false,
+        format: "Nomor: {ID}/S3-IPA/UNG/2026",
+        xPct: 50,
+        yPct: 27,
+        fontSize: 18,
+        maxWidthPct: 70,
+        fontFamily: "Montserrat",
+        transform: "none",
+        bold: false,
+        italic: false,
+        color: "#374151"
+      }
+    };
+
+    // Kunci penyimpanan lokal & database IndexedDB untuk template upload
+    const DEMO_STORAGE_KEY = "semnas_ung_2026_demo_data";
+    const CERT_CONFIG_STORAGE_KEY = "semnas_ung_2026_cert_config";
+    const IDB_NAME = "semnas_ung_cert_db";
+    const IDB_VERSION = 1;
+    const IDB_STORE = "templates";
+    const IDB_TEMPLATE_KEY = "active_template";
+
+    // Konfigurasi worker PDF.js untuk merender template PDF menjadi gambar resolusi tinggi
+    if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    // State global aplikasi
+    let adminData = [];
+    let currentReceiptData = null;
+    let modalCertEntry = null;
+    let certTemplate = {
+      src: "",
+      natW: 297,
+      natH: 210,
+      corsClean: true,
+      sourceType: "",
+      statusLabel: "Memuat template...",
+      warningMsg: ""
+    };
+    let certConfig = loadLocalCertConfig();
+
+    // =========================================================================
+    // 2. PENYIMPANAN TEMPLATE LOKAL (INDEXEDDB)
+    // =========================================================================
+    // Membuka koneksi ke IndexedDB untuk menyimpan file template lokal (PNG/JPG/PDF)
+    function openTemplateDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error("IndexedDB tidak didukung oleh browser ini."));
+          return;
+        }
+        try {
+          const request = indexedDB.open(IDB_NAME, IDB_VERSION);
+          request.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE);
+            }
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error || new Error("Gagal membuka IndexedDB."));
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    // Menyimpan template lokal hasil unggahan Admin ke IndexedDB
+    async function saveUploadedTemplateToIDB(templateObj) {
+      let db = null;
+      try {
+        db = await openTemplateDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).put(templateObj, IDB_TEMPLATE_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error("Gagal menyimpan template ke IndexedDB."));
+        });
+      } catch (err) {
+        console.warn("Gagal menyimpan template lokal ke IndexedDB:", err);
+        throw err;
+      } finally {
+        if (db) db.close();
+      }
+    }
+
+    // Mengambil template lokal yang sebelumnya diunggah Admin
+    async function getUploadedTemplateFromIDB() {
+      let db = null;
+      try {
+        db = await openTemplateDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readonly");
+          const req = tx.objectStore(IDB_STORE).get(IDB_TEMPLATE_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error || new Error("Gagal membaca template dari IndexedDB."));
+        });
+      } catch (err) {
+        console.warn("Tidak dapat memuat template lokal dari IndexedDB:", err);
+        return null;
+      } finally {
+        if (db) db.close();
+      }
+    }
+
+    // Menghapus template lokal dari IndexedDB agar kembali memakai Google Drive
+    async function deleteUploadedTemplateFromIDB() {
+      let db = null;
+      try {
+        db = await openTemplateDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).delete(IDB_TEMPLATE_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error("Gagal menghapus template dari IndexedDB."));
+        });
+      } catch (err) {
+        console.warn("Gagal menghapus template lokal dari IndexedDB:", err);
+      } finally {
+        if (db) db.close();
+      }
+    }
+
+    // =========================================================================
+    // 3. UTILITAS KONFIGURASI, SANITASI & PEMROSESAN GAMBAR/PDF
+    // =========================================================================
+    // Membuat salinan mendalam agar objek konfigurasi default tidak termutasi
+    function cloneDeep(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    // Menggabungkan konfigurasi tersimpan dengan konfigurasi default secara aman
+    function mergeConfig(base, override) {
+      const result = cloneDeep(base);
+      if (!override || typeof override !== "object") return result;
+
+      if (typeof override.configVersion === "number") {
+        result.configVersion = override.configVersion;
+      }
+      if (typeof override.driveFileId === "string" && override.driveFileId.trim()) {
+        result.driveFileId = override.driveFileId.trim();
+      }
+
+      ["nama", "instansi", "nomor"].forEach((key) => {
+        if (override[key] && typeof override[key] === "object") {
+          result[key] = { ...result[key], ...override[key] };
+        }
+      });
+
+      return result;
+    }
+
+    // Membaca konfigurasi sertifikat dari localStorage sekaligus migrasi versi/ID lama
+    function loadLocalCertConfig() {
+      try {
+        const raw = localStorage.getItem(CERT_CONFIG_STORAGE_KEY);
+        if (!raw) return cloneDeep(DEFAULT_CERT_CONFIG);
+
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return cloneDeep(DEFAULT_CERT_CONFIG);
+
+        const merged = mergeConfig(DEFAULT_CERT_CONFIG, parsed);
+        let needsSave = false;
+
+        // Otomatis perbarui jika browser masih menyimpan ID template Google Drive lama
+        if (merged.driveFileId === "1L-ml7ofb4ScbQkLTSs5MVrb_DvxL73TA") {
+          merged.driveFileId = DEFAULT_DRIVE_FILE_ID;
+          needsSave = true;
+        }
+
+        // Migrasi otomatis cache lama agar posisi nama (46% / 28.0%) langsung pindah tepat ke tengah kolom kosong (30.2%)
+        if (!parsed.configVersion || parsed.configVersion < CERT_CONFIG_VERSION) {
+          merged.configVersion = CERT_CONFIG_VERSION;
+          merged.nama = cloneDeep(DEFAULT_CERT_CONFIG.nama);
+          needsSave = true;
+        }
+
+        if (needsSave) saveLocalCertConfig(merged);
+        return merged;
+      } catch (err) {
+        return cloneDeep(DEFAULT_CERT_CONFIG);
+      }
+    }
+
+    function saveLocalCertConfig(cfg) {
+      try {
+        localStorage.setItem(CERT_CONFIG_STORAGE_KEY, JSON.stringify(cfg));
+      } catch (err) {
+        console.warn("Gagal menyimpan konfigurasi lokal:", err);
+      }
+    }
+
+    // Ekstrak ID file Google Drive dari berbagai format tautan
+    function extractDriveFileId(input) {
+      const str = String(input || "").trim();
+      if (!str) return "";
+      const fileMatch = str.match(/\/file\/d\/([a-zA-Z0-9_-]{15,})/);
+      if (fileMatch) return fileMatch[1];
+      const idParamMatch = str.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+      if (idParamMatch) return idParamMatch[1];
+      const dMatch = str.match(/\/d\/([a-zA-Z0-9_-]{15,})/);
+      if (dMatch) return dMatch[1];
+      if (/^[a-zA-Z0-9_-]{15,}$/.test(str)) return str;
+      return "";
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function sanitizeFilename(str) {
+      return (
+        String(str || "Peserta")
+          .replace(/[^a-zA-Z0-9\s._-]/g, "")
+          .trim()
+          .replace(/\s+/g, "_")
+          .slice(0, 60) || "Peserta"
+      );
+    }
+
+    function applyTextTransform(text, mode) {
+      const s = String(text || "").trim();
+      if (mode === "uppercase") return s.toUpperCase();
+      if (mode === "titlecase") {
+        return s.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+      }
+      return s;
+    }
+
+    function getCssFontFamily(name) {
+      const map = {
+        "Playfair Display": "'Playfair Display', Georgia, serif",
+        "Cinzel": "'Cinzel', Georgia, serif",
+        "Great Vibes": "'Great Vibes', cursive",
+        "Montserrat": "'Montserrat', 'Segoe UI', sans-serif",
+        "Georgia": "Georgia, serif",
+        "Times New Roman": "'Times New Roman', Times, serif",
+        "Arial": "Arial, Helvetica, sans-serif"
+      };
+      return map[name] || "'Playfair Display', Georgia, serif";
+    }
+
+    // Hitung ukuran huruf ideal berbasis lebar virtual 1200px agar nama panjang tidak keluar garis
+    const _measureCanvas = document.createElement("canvas");
+    const _measureCtx = _measureCanvas.getContext("2d");
+
+    function measureFittedFontSizeRef(text, cfgBlock) {
+      const baseSize = Number(cfgBlock.fontSize) || 48;
+      const maxWidthPct = Number(cfgBlock.maxWidthPct) || 78;
+      const maxW = (maxWidthPct / 100) * 1200;
+      const weight = cfgBlock.bold ? "700" : "400";
+      const style = cfgBlock.italic ? "italic" : "normal";
+      const cssFont = getCssFontFamily(cfgBlock.fontFamily);
+      _measureCtx.font = `${style} ${weight} ${baseSize}px ${cssFont}`;
+      const width = _measureCtx.measureText(String(text || "")).width;
+      if (width > maxW && width > 0) {
+        return Math.max(12, Math.floor((baseSize * maxW) / width));
+      }
+      return baseSize;
+    }
+
+    // Konversi data PDF (Uint8Array) menjadi gambar DataURL resolusi tinggi menggunakan PDF.js
+    async function renderPdfBytesToDataUrl(uint8Array) {
+      if (!window.pdfjsLib) {
+        throw new Error("Library PDF.js belum dimuat. Periksa koneksi internet.");
+      }
+      const loadingTask = window.pdfjsLib.getDocument({ data: uint8Array });
+      const pdfDoc = await loadingTask.promise;
+      const page = await pdfDoc.getPage(1);
+      const baseViewport = page.getViewport({ scale: 1 });
+      // Skala target agar lebar sekitar 2200px (tajam saat cetak A4 Landscape)
+      const targetScale = Math.min(3.5, Math.max(1.8, 2200 / baseViewport.width));
+      const viewport = page.getViewport({ scale: targetScale });
+      const outCanvas = document.createElement("canvas");
+      outCanvas.width = Math.round(viewport.width);
+      outCanvas.height = Math.round(viewport.height);
+      const outCtx = outCanvas.getContext("2d");
+      outCtx.fillStyle = "#FFFFFF";
+      outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+      await page.render({ canvasContext: outCtx, viewport }).promise;
+      return {
+        dataUrl: outCanvas.toDataURL("image/png"),
+        natW: outCanvas.width,
+        natH: outCanvas.height
+      };
+    }
+
+    // Helper decode Base64 menjadi Uint8Array
+    function base64ToUint8Array(base64) {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    // Uji muat gambar dengan timeout
+    function probeImage(src, withCors = false, timeoutMs = 10000) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        let done = false;
+        const timer = setTimeout(() => {
+          if (done) return;
+          done = true;
+          reject(new Error("Timeout memuat gambar"));
+        }, timeoutMs);
+
+        if (withCors) img.crossOrigin = "anonymous";
+        img.onload = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          if (img.naturalWidth < 100) {
+            reject(new Error("Ukuran gambar terlalu kecil / invalid"));
+            return;
+          }
+          resolve({
+            src,
+            natW: img.naturalWidth,
+            natH: img.naturalHeight
+          });
+        };
+        img.onerror = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          reject(new Error("Gagal memuat gambar"));
+        };
+        img.src = src;
+      });
+    }
+
+    // =========================================================================
+    // 4. GENERATOR TEMPLATE CADANGAN UNG (OTOMATIS JIKA DRIVE GAGAL DIAKSES)
+    // =========================================================================
+    function generateFallbackCertificateDataUrl() {
+      const W = 2000;
+      const H = 1414; // Rasio tepat A4 Landscape (297:210)
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const g = c.getContext("2d");
+
+      // Latar belakang parchment elegan
+      const bgGrad = g.createLinearGradient(0, 0, W, H);
+      bgGrad.addColorStop(0, "#FFFDF8");
+      bgGrad.addColorStop(0.5, "#FFFFFF");
+      bgGrad.addColorStop(1, "#F7F3E6");
+      g.fillStyle = bgGrad;
+      g.fillRect(0, 0, W, H);
+
+      // Aksesoris sudut diagonal Navy & Gold
+      g.fillStyle = "#0D244F";
+      g.beginPath();
+      g.moveTo(0, 0); g.lineTo(380, 0); g.lineTo(0, 380); g.closePath(); g.fill();
+      g.beginPath();
+      g.moveTo(W, H); g.lineTo(W - 380, H); g.lineTo(W, H - 380); g.closePath(); g.fill();
+
+      g.fillStyle = "#D4AF37";
+      g.beginPath();
+      g.moveTo(0, 390); g.lineTo(410, 0); g.lineTo(445, 0); g.lineTo(0, 425); g.closePath(); g.fill();
+      g.beginPath();
+      g.moveTo(W, H - 390); g.lineTo(W - 410, H); g.lineTo(W - 445, H); g.lineTo(W, H - 425); g.closePath(); g.fill();
+
+      // Bingkai ganda resmi
+      g.strokeStyle = "#0D244F";
+      g.lineWidth = 10;
+      g.strokeRect(56, 56, W - 112, H - 112);
+
+      g.strokeStyle = "#D4AF37";
+      g.lineWidth = 4;
+      g.strokeRect(76, 76, W - 152, H - 152);
+
+      // Lingkaran watermark halus di tengah
+      g.save();
+      g.strokeStyle = "rgba(212, 175, 55, 0.14)";
+      g.lineWidth = 14;
+      g.beginPath();
+      g.arc(W / 2, H / 2 - 20, 310, 0, Math.PI * 2);
+      g.stroke();
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(W / 2, H / 2 - 20, 278, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+
+      // Emblem Bulat UNG Vektor di Atas Tengah
+      g.save();
+      g.fillStyle = "#0D244F";
+      g.beginPath();
+      g.arc(W / 2, 185, 56, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = "#D4AF37";
+      g.lineWidth = 6;
+      g.stroke();
+      g.fillStyle = "#D4AF37";
+      g.font = "700 32px Georgia, serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("UNG", W / 2, 187);
+      g.restore();
+
+      // Header Universitas
+      g.textAlign = "center";
+      g.fillStyle = "#0D244F";
+      g.font = "700 30px Georgia, serif";
+      g.fillText("UNIVERSITAS NEGERI GORONTALO", W / 2, 282);
+      g.fillStyle = "#9A7209";
+      g.font = "600 22px Arial, sans-serif";
+      g.fillText("PASCASARJANA  •  PROGRAM STUDI S3 PENDIDIKAN IPA", W / 2, 318);
+
+      // Judul SERTIFIKAT
+      g.fillStyle = "#0D244F";
+      g.font = "700 84px Georgia, serif";
+      g.fillText("SERTIFIKAT", W / 2, 425);
+
+      // Garis pembatas emas bawah judul
+      g.strokeStyle = "#D4AF37";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(W / 2 - 230, 452);
+      g.lineTo(W / 2 + 230, 452);
+      g.stroke();
+
+      // Subjudul pemberian
+      g.fillStyle = "#374151";
+      g.font = "italic 28px Georgia, serif";
+      g.fillText("Diberikan kepada :", W / 2, 535);
+
+      // Garis halus area nama peserta (tepat di bawah posisi default Y=46% => ~650px)
+      g.strokeStyle = "#0D244F";
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.moveTo(360, 702);
+      g.lineTo(W - 360, 702);
+      g.stroke();
+
+      // Uraian kegiatan
+      g.fillStyle = "#1f2937";
+      g.font = "400 26px Georgia, serif";
+      g.fillText("Atas partisipasinya sebagai PESERTA dalam kegiatan Seminar Nasional", W / 2, 780);
+      g.fillStyle = "#0D244F";
+      g.font = "700 29px Georgia, serif";
+      g.fillText('"Inovasi Pedagogical Content Knowledge (PCK) dalam Pembelajaran IPA:', W / 2, 830);
+      g.fillText('Diseminasi Praktik Baik Gamifikasi untuk Membangun Literasi Sains"', W / 2, 872);
+      g.fillStyle = "#374151";
+      g.font = "400 24px Georgia, serif";
+      g.fillText("yang diselenggarakan secara daring (Zoom Meeting) pada hari Rabu, 30 Desember 2026.", W / 2, 926);
+
+      // Blok Tanda Tangan
+      const sigY = 1085;
+      // Kiri: Direktur Pascasarjana
+      g.fillStyle = "#1f2937";
+      g.font = "400 22px Georgia, serif";
+      g.fillText("Mengetahui,", 520, sigY - 30);
+      g.fillText("Direktur Pascasarjana UNG,", 520, sigY);
+      g.strokeStyle = "#9ca3af";
+      g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(310, sigY + 115); g.lineTo(730, sigY + 115); g.stroke();
+      g.fillStyle = "#0D244F";
+      g.font = "700 22px Georgia, serif";
+      g.fillText("Prof. Dr. Ir. Mahludin H. Baruwadi, M.P.", 520, sigY + 148);
+
+      // Kanan: Koordinator Prodi S3 Pendidikan IPA
+      g.fillStyle = "#1f2937";
+      g.font = "400 22px Georgia, serif";
+      g.fillText("Gorontalo, 30 Desember 2026", W - 520, sigY - 30);
+      g.fillText("Koordinator Prodi S3 Pendidikan IPA,", W - 520, sigY);
+      g.strokeStyle = "#9ca3af";
+      g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(W - 730, sigY + 115); g.lineTo(W - 310, sigY + 115); g.stroke();
+      g.fillStyle = "#0D244F";
+      g.font = "700 22px Georgia, serif";
+      g.fillText("Prof. Dr. Frida Maryati Yusuf, M.Pd.", W - 520, sigY + 148);
+
+      // Keterangan template cadangan di margin bawah kecil
+      g.fillStyle = "rgba(107, 114, 128, 0.7)";
+      g.font = "italic 16px Arial, sans-serif";
+      g.fillText("Template Digital Standar UNG (Otomatis aktif jika tautan Google Drive belum dapat diakses langsung)", W / 2, H - 96);
+
+      return { dataUrl: c.toDataURL("image/png"), natW: W, natH: H };
+    }
+
+    // =========================================================================
+    // 5. PIPELINE PEMUATAN TEMPLATE SERTIFIKAT (PRIORITAS PINTAR)
+    // =========================================================================
+    async function loadCertificateTemplate(options = { forceDrive: false }) {
+      const fileId = extractDriveFileId(certConfig.driveFileId) || DEFAULT_DRIVE_FILE_ID;
+      certConfig.driveFileId = fileId;
+
+      // 1. Prioritas pertama: Template Lokal yang diunggah Admin (tersimpan di IndexedDB)
+      if (!options.forceDrive && !options.useFallbackOnly) {
+        const localTpl = await getUploadedTemplateFromIDB();
+        if (localTpl && localTpl.dataUrl) {
+          certTemplate = {
+            src: localTpl.dataUrl,
+            natW: localTpl.natW || 2000,
+            natH: localTpl.natH || 1414,
+            corsClean: true,
+            sourceType: "local",
+            statusLabel: `Aktif: File Upload (${localTpl.fileName || "Lokal"})`,
+            warningMsg: ""
+          };
+          syncAllCertViews();
+          return certTemplate;
+        }
+      }
+
+      // Opsi paksa fallback UNG
+      if (options.useFallbackOnly) {
+        const fb = generateFallbackCertificateDataUrl();
+        certTemplate = {
+          src: fb.dataUrl,
+          natW: fb.natW,
+          natH: fb.natH,
+          corsClean: true,
+          sourceType: "fallback",
+          statusLabel: "Aktif: Template Bawaan UNG",
+          warningMsg: ""
+        };
+        syncAllCertViews();
+        return certTemplate;
+      }
+
+      // 2. Prioritas kedua (Live Mode): Ambil byte asli dari Google Drive via Apps Script (Bebas CORS!)
+      if (!IS_DEMO_MODE) {
+        try {
+          const res = await fetch(`${GAS_URL}?action=certTemplate&fileId=${encodeURIComponent(fileId)}`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.status === "success" && data.base64) {
+              const mime = data.mimeType || "image/png";
+              if (mime === "application/pdf") {
+                const bytes = base64ToUint8Array(data.base64);
+                const rendered = await renderPdfBytesToDataUrl(bytes);
+                certTemplate = {
+                  src: rendered.dataUrl,
+                  natW: rendered.natW,
+                  natH: rendered.natH,
+                  corsClean: true,
+                  sourceType: "gas",
+                  statusLabel: `Aktif: Google Drive PDF (via Apps Script)`,
+                  warningMsg: ""
+                };
+                syncAllCertViews();
+                return certTemplate;
+              } else {
+                const dataUrl = `data:${mime};base64,${data.base64}`;
+                const info = await probeImage(dataUrl, false, 8000);
+                certTemplate = {
+                  src: dataUrl,
+                  natW: info.natW,
+                  natH: info.natH,
+                  corsClean: true,
+                  sourceType: "gas",
+                  statusLabel: `Aktif: Google Drive (via Apps Script)`,
+                  warningMsg: ""
+                };
+                syncAllCertViews();
+                return certTemplate;
+              }
+            }
+          }
+        } catch (err) {
+          console.info("Endpoint certTemplate Apps Script belum tersedia, mencoba URL langsung Drive.");
+        }
+      }
+
+      // 3. Prioritas ketiga: Coba Google Drive langsung dengan CORS (lh3 lalu thumbnail)
+      const driveCandidates = [
+        `https://lh3.googleusercontent.com/d/${fileId}=s2400`,
+        `https://drive.google.com/thumbnail?id=${fileId}&sz=w2400`
+      ];
+
+      for (const url of driveCandidates) {
+        try {
+          const info = await probeImage(url, true, 7000);
+          certTemplate = {
+            src: info.src,
+            natW: info.natW,
+            natH: info.natH,
+            corsClean: true,
+            sourceType: "drive_cors",
+            statusLabel: "Aktif: Google Drive (Siap Cetak & Unduh)",
+            warningMsg: ""
+          };
+          syncAllCertViews();
+          return certTemplate;
+        } catch (_) {
+          // Lanjut ke kandidat berikutnya
+        }
+      }
+
+      // 4. Prioritas keempat: Coba Google Drive tanpa CORS (Tampil sempurna & bisa Cetak PDF via browser print!)
+      for (const url of driveCandidates) {
+        try {
+          const info = await probeImage(url, false, 8000);
+          certTemplate = {
+            src: info.src,
+            natW: info.natW,
+            natH: info.natH,
+            corsClean: false,
+            sourceType: "drive_nocors",
+            statusLabel: "Aktif: Google Drive (Mode Cetak Langsung)",
+            warningMsg:
+              "Dokumen Google Drive berhasil tampil dan siap dicetak via tombol 'Cetak Sertifikat' (Save as PDF). Namun pembatasan CORS browser mencegah unduhan langsung PNG/PDF tanpa backend. Untuk mengaktifkan unduhan PNG/PDF instan di semua perangkat, Admin dapat mengunggah file lokal di bawah atau mengaktifkan Kode Apps Script."
+          };
+          syncAllCertViews();
+          return certTemplate;
+        } catch (_) {
+          // Lanjut
+        }
+      }
+
+      // 5. Fallback terakhir: Template Bawaan UNG resolusi tinggi agar fitur cetak tetap jalan 100%
+      const fb = generateFallbackCertificateDataUrl();
+      certTemplate = {
+        src: fb.dataUrl,
+        natW: fb.natW,
+        natH: fb.natH,
+        corsClean: true,
+        sourceType: "fallback",
+        statusLabel: "Aktif: Template Bawaan UNG (Cadangan)",
+        warningMsg:
+          "File Google Drive belum dapat dimuat langsung (kemungkinan akses berbagi belum 'Siapa saja yang memiliki link', file diblokir jaringan, atau sedang offline). Sementara ini ditampilkan Template Bawaan UNG agar peserta tetap dapat mencetak sertifikat. Admin dapat membuka file Drive, memastikan akses publik, atau mengunggah file PDF/PNG/JPG langsung di panel ini."
+      };
+      syncAllCertViews();
+      return certTemplate;
+    }
+
+    // Coba sinkronisasi pengaturan sertifikat dari Apps Script (jika Live Mode aktif)
+    async function syncCertConfigFromServer() {
+      if (IS_DEMO_MODE) return;
+      try {
+        const res = await fetch(`${GAS_URL}?action=certConfig`);
+        if (!res.ok) return;
+        const result = await res.json();
+        if (result && result.status === "success" && result.config) {
+          const serverCfg = result.config;
+          // Gunakan koordinat server hanya jika sudah disimpan dengan versi konfigurasi terbaru
+          if (serverCfg.configVersion && serverCfg.configVersion >= CERT_CONFIG_VERSION) {
+            certConfig = mergeConfig(DEFAULT_CERT_CONFIG, serverCfg);
+            saveLocalCertConfig(certConfig);
+          } else {
+            certConfig = mergeConfig(DEFAULT_CERT_CONFIG, {
+              ...serverCfg,
+              configVersion: CERT_CONFIG_VERSION,
+              nama: cloneDeep(DEFAULT_CERT_CONFIG.nama)
+            });
+          }
+          syncCalibrationControlsFromConfig();
+          syncAllCertViews();
+        }
+      } catch (err) {
+        console.info("Konfigurasi sertifikat server belum tersedia.");
+      }
+    }
+
+    // =========================================================================
+    // 6. ENGINE RENDER OVERLAY DOM & EKSPOR KANVAS (PNG / PDF)
+    // =========================================================================
+    function getDisplayStrings(entry) {
+      const safe = entry || {
+        id: "SEMNAS-UNG-0001",
+        nama: document.getElementById("calib-sample-nama")?.value || "Dr. Budi Santoso, S.Pd., M.Pd.",
+        instansi: "Universitas Negeri Gorontalo"
+      };
+      const namaStr = applyTextTransform(safe.nama, certConfig.nama.transform);
+      const instansiStr = applyTextTransform(safe.instansi || "", certConfig.instansi.transform);
+      const nomorFormat = certConfig.nomor.format || "Nomor: {ID}/S3-IPA/UNG/2026";
+      const nomorStr = nomorFormat.replace(/\{ID\}/g, safe.id || "SEMNAS-UNG-0001");
+      return { namaStr, instansiStr, nomorStr };
+    }
+
+    function applyDomOverlayStyles(el, text, cfgBlock, stageWidthPx, unit = "px") {
+      if (!el) return;
+      el.textContent = text;
+      el.style.left = `${cfgBlock.xPct}%`;
+      el.style.top = `${cfgBlock.yPct}%`;
+      el.style.fontFamily = getCssFontFamily(cfgBlock.fontFamily);
+      el.style.fontWeight = cfgBlock.bold ? "700" : "400";
+      el.style.fontStyle = cfgBlock.italic ? "italic" : "normal";
+      el.style.color = cfgBlock.color || "#0D244F";
+
+      const fittedRef = measureFittedFontSizeRef(text, cfgBlock);
+      const scaledSize = fittedRef * (stageWidthPx / 1200);
+      el.style.fontSize = `${scaledSize}${unit}`;
+    }
+
+    function renderStage(stageId, imgId, overlayIds, entry, showAllInCalib = false) {
+      const stage = document.getElementById(stageId);
+      const img = document.getElementById(imgId);
+      if (!stage || !img || !certTemplate.src) return;
+
+      stage.style.aspectRatio = `${certTemplate.natW} / ${certTemplate.natH}`;
+      if (img.getAttribute("src") !== certTemplate.src) {
+        img.src = certTemplate.src;
+      }
+      img.classList.remove("hidden");
+
+      const stageW = stage.getBoundingClientRect().width || 600;
+      const { namaStr, instansiStr, nomorStr } = getDisplayStrings(entry);
+
+      const elNama = document.getElementById(overlayIds.nama);
+      const elInstansi = document.getElementById(overlayIds.instansi);
+      const elNomor = document.getElementById(overlayIds.nomor);
+
+      if (elNama) {
+        elNama.classList.remove("hidden");
+        applyDomOverlayStyles(elNama, namaStr, certConfig.nama, stageW, "px");
+      }
+      if (elInstansi) {
+        const showInstansi = Boolean(certConfig.instansi.enabled) && Boolean(instansiStr);
+        elInstansi.classList.toggle("hidden", !showInstansi);
+        if (showInstansi) {
+          applyDomOverlayStyles(elInstansi, instansiStr, certConfig.instansi, stageW, "px");
+        }
+      }
+      if (elNomor) {
+        const showNomor = Boolean(certConfig.nomor.enabled) && Boolean(nomorStr);
+        elNomor.classList.toggle("hidden", !showNomor);
+        if (showNomor) {
+          applyDomOverlayStyles(elNomor, nomorStr, certConfig.nomor, stageW, "px");
+        }
+      }
+
+      if (stageId === "receipt-cert-stage") {
+        const loader = document.getElementById("receipt-cert-loading");
+        if (loader) loader.classList.add("hidden");
+      }
+    }
+
+    function syncAllCertViews() {
+      // Update badge di Receipt
+      const receiptBadge = document.getElementById("receipt-cert-source-badge");
+      if (receiptBadge) {
+        let colorClass = "bg-blue-50 text-navy border-blue-200";
+        let icon = "fa-circle-check text-emerald-600";
+        if (certTemplate.sourceType === "fallback") {
+          colorClass = "bg-amber-50 text-amber-800 border-amber-200";
+          icon = "fa-certificate text-amber-600";
+        }
+        receiptBadge.className = `inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${colorClass}`;
+        receiptBadge.innerHTML = `<i class="fa-solid ${icon}"></i> ${escapeHtml(certTemplate.statusLabel)}`;
+      }
+
+      // Update status & warning di Kalibrasi Admin
+      const calibBadge = document.getElementById("calib-status-badge");
+      if (calibBadge) {
+        const warn = certTemplate.sourceType === "fallback" || certTemplate.sourceType === "drive_nocors";
+        calibBadge.className = `inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${
+          warn ? "bg-amber-50 text-amber-900 border-amber-300" : "bg-emerald-50 text-emerald-900 border-emerald-300"
+        }`;
+        calibBadge.innerHTML = `<i class="fa-solid ${warn ? "fa-triangle-exclamation" : "fa-circle-check"}"></i> ${escapeHtml(certTemplate.statusLabel)}`;
+      }
+
+      const warnBox = document.getElementById("calib-warning-box");
+      if (warnBox) {
+        if (certTemplate.warningMsg) {
+          warnBox.textContent = certTemplate.warningMsg;
+          warnBox.classList.remove("hidden");
+        } else {
+          warnBox.classList.add("hidden");
+        }
+      }
+
+      // Tampilkan tombol hapus upload jika sumber lokal aktif
+      const clearBtn = document.getElementById("btn-clear-uploaded-template");
+      if (clearBtn) {
+        clearBtn.classList.toggle("hidden", certTemplate.sourceType !== "local");
+      }
+
+      // Render Receipt view jika sedang tampil
+      if (currentReceiptData) {
+        renderStage(
+          "receipt-cert-stage",
+          "receipt-cert-img",
+          {
+            nama: "receipt-cert-overlay-nama",
+            instansi: "receipt-cert-overlay-instansi",
+            nomor: "receipt-cert-overlay-nomor"
+          },
+          currentReceiptData
+        );
+      }
+
+      // Render Kalibrasi Admin
+      const sampleEntry = {
+        id: "SEMNAS-UNG-0001",
+        nama: document.getElementById("calib-sample-nama")?.value || "Dr. Budi Santoso, S.Pd., M.Pd.",
+        instansi: "Universitas Negeri Gorontalo"
+      };
+      renderStage(
+        "calib-cert-stage",
+        "calib-cert-img",
+        {
+          nama: "calib-overlay-nama",
+          instansi: "calib-overlay-instansi",
+          nomor: "calib-overlay-nomor"
+        },
+        sampleEntry,
+        true
+      );
+
+      // Render Modal Admin jika sedang terbuka
+      if (modalCertEntry && !document.getElementById("admin-cert-modal").classList.contains("hidden")) {
+        renderStage(
+          "modal-cert-stage",
+          "modal-cert-img",
+          {
+            nama: "modal-cert-overlay-nama",
+            instansi: "modal-cert-overlay-instansi",
+            nomor: "modal-cert-overlay-nomor"
+          },
+          modalCertEntry
+        );
+      }
+    }
+
+    // ResizeObserver agar ukuran teks otomatis proporsional saat ukuran layar berubah
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => {
+        if (certTemplate.src) syncAllCertViews();
+      });
+      ["receipt-cert-stage", "calib-cert-stage", "modal-cert-stage"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) ro.observe(el);
+      });
+    }
+
+    // Render sertifikat ke Canvas Resolusi Tinggi untuk Simpan PNG / Simpan PDF
+    async function renderCertificateToCanvas(entry) {
+      if (document.fonts && document.fonts.ready) {
+        try { await document.fonts.ready; } catch (_) {}
+      }
+
+      if (!certTemplate.corsClean) {
+        throw new Error("CORS_BLOCKED");
+      }
+
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        if (/^https?:\/\//.test(certTemplate.src)) {
+          i.crossOrigin = "anonymous";
+        }
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error("IMAGE_LOAD_ERROR"));
+        i.src = certTemplate.src;
+      });
+
+      // Pertahankan rasio asli, target lebar antara 1800px - 2600px agar tajam namun cepat diunduh
+      const natW = img.naturalWidth || certTemplate.natW;
+      const natH = img.naturalHeight || certTemplate.natH;
+      const outW = Math.min(2600, Math.max(1800, natW));
+      const outH = Math.round((outW * natH) / natW);
+
+      const canvasEl = document.createElement("canvas");
+      canvasEl.width = outW;
+      canvasEl.height = outH;
+      const c = canvasEl.getContext("2d");
+
+      c.fillStyle = "#FFFFFF";
+      c.fillRect(0, 0, outW, outH);
+      c.drawImage(img, 0, 0, outW, outH);
+
+      const { namaStr, instansiStr, nomorStr } = getDisplayStrings(entry);
+
+      function drawTextBlock(text, cfgBlock) {
+        if (!text) return;
+        const fittedRef = measureFittedFontSizeRef(text, cfgBlock);
+        const px = fittedRef * (outW / 1200);
+        const weight = cfgBlock.bold ? "700" : "400";
+        const style = cfgBlock.italic ? "italic" : "normal";
+        c.save();
+        c.font = `${style} ${weight} ${px}px ${getCssFontFamily(cfgBlock.fontFamily)}`;
+        c.fillStyle = cfgBlock.color || "#0D244F";
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        const tx = (cfgBlock.xPct / 100) * outW;
+        const ty = (cfgBlock.yPct / 100) * outH;
+        c.fillText(text, tx, ty);
+        c.restore();
+      }
+
+      drawTextBlock(namaStr, certConfig.nama);
+      if (certConfig.instansi.enabled) drawTextBlock(instansiStr, certConfig.instansi);
+      if (certConfig.nomor.enabled) drawTextBlock(nomorStr, certConfig.nomor);
+
+      // Uji apakah canvas tainted oleh CORS
+      canvasEl.toDataURL("image/png");
+      return canvasEl;
+    }
+
+    // Dynamic @page stylesheet untuk memastikan orientasi & margin cetak sempurna
+    function setDynamicPrintPageRule(cssRule) {
+      let styleEl = document.getElementById("dynamic-print-page");
+      if (!styleEl) {
+        styleEl = document.createElement("style");
+        styleEl.id = "dynamic-print-page";
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = cssRule;
+    }
+
+    function clearPrintMode() {
+      document.body.classList.remove("print-mode-attendance", "print-mode-certificate");
+    }
+    window.addEventListener("afterprint", clearPrintMode);
+
+    // Fungsi Cetak Sertifikat Native (Bekerja 100% di semua kondisi termasuk Drive tanpa CORS!)
+    async function printCertificate(entry) {
+      if (!entry) return;
+      if (document.fonts && document.fonts.ready) {
+        try { await document.fonts.ready; } catch (_) {}
+      }
+
+      const natW = certTemplate.natW || 297;
+      const natH = certTemplate.natH || 210;
+      const isLandscape = natW >= natH;
+      const pageWmm = isLandscape ? 297 : 210;
+      const pageHmm = isLandscape ? 210 : 297;
+      const imgAspect = natW / natH;
+      const pageAspect = pageWmm / pageHmm;
+
+      let stageWmm = pageWmm;
+      let stageHmm = pageHmm;
+      if (imgAspect >= pageAspect) {
+        stageHmm = pageWmm / imgAspect;
+      } else {
+        stageWmm = pageHmm * imgAspect;
+      }
+
+      const stage = document.getElementById("certificate-print-stage");
+      stage.style.width = `${stageWmm}mm`;
+      stage.style.height = `${stageHmm}mm`;
+
+      const img = document.getElementById("print-cert-img");
+      img.src = certTemplate.src;
+
+      const { namaStr, instansiStr, nomorStr } = getDisplayStrings(entry);
+      const elNama = document.getElementById("print-cert-overlay-nama");
+      const elInstansi = document.getElementById("print-cert-overlay-instansi");
+      const elNomor = document.getElementById("print-cert-overlay-nomor");
+
+      applyDomOverlayStyles(elNama, namaStr, certConfig.nama, stageWmm, "mm");
+      elNama.classList.remove("hidden");
+
+      if (certConfig.instansi.enabled && instansiStr) {
+        applyDomOverlayStyles(elInstansi, instansiStr, certConfig.instansi, stageWmm, "mm");
+        elInstansi.classList.remove("hidden");
+      } else {
+        elInstansi.classList.add("hidden");
+      }
+
+      if (certConfig.nomor.enabled && nomorStr) {
+        applyDomOverlayStyles(elNomor, nomorStr, certConfig.nomor, stageWmm, "mm");
+        elNomor.classList.remove("hidden");
+      } else {
+        elNomor.classList.add("hidden");
+      }
+
+      // Tunggu sebentar agar gambar selesai terpasang di DOM cetak
+      if (!img.complete) {
+        await new Promise((r) => {
+          img.onload = r;
+          img.onerror = r;
+          setTimeout(r, 1500);
+        });
+      }
+
+      setDynamicPrintPageRule(
+        `@media print { @page { size: A4 ${isLandscape ? "landscape" : "portrait"}; margin: 0; } }`
+      );
+      document.body.classList.remove("print-mode-attendance");
+      document.body.classList.add("print-mode-certificate");
+
+      // Beri jeda singkat untuk layout render sebelum dialog print muncul
+      setTimeout(() => {
+        window.print();
+        setTimeout(clearPrintMode, 1200);
+      }, 150);
+    }
+
+    function showCorsDownloadFallbackAlert(entry) {
+      Swal.fire({
+        icon: "info",
+        title: "Gunakan Cetak / Simpan PDF",
+        html: `Karena template diambil langsung dari tautan Google Drive, browser membatasi ekspor gambar langsung (CORS).<br/><br/>Klik tombol <b>"Cetak / Simpan PDF"</b> di bawah untuk menyimpan sertifikat asli Anda dengan kualitas tajam.`,
+        showCancelButton: true,
+        confirmButtonColor: "#0D244F",
+        confirmButtonText: "Cetak / Simpan PDF",
+        cancelButtonText: "Tutup"
+      }).then((res) => {
+        if (res.isConfirmed) printCertificate(entry);
+      });
+    }
+
+    // Unduh Sertifikat sebagai file PNG
+    async function downloadCertificatePNG(entry) {
+      if (!entry) return;
+      Swal.fire({
+        title: "Menyiapkan File PNG...",
+        text: "Mohon tunggu sebentar.",
+        allowOutsideClick: false,
+        didOpen: () => Swal.showLoading()
+      });
+      try {
+        const outCanvas = await renderCertificateToCanvas(entry);
+        const link = document.createElement("a");
+        link.download = `Sertifikat_Semnas_UNG_${sanitizeFilename(entry.nama)}.png`;
+        link.href = outCanvas.toDataURL("image/png");
+        link.click();
+        Swal.close();
+      } catch (err) {
+        Swal.close();
+        if (err.message === "CORS_BLOCKED" || err.name === "SecurityError") {
+          showCorsDownloadFallbackAlert(entry);
+        } else {
+          Swal.fire("Gagal Membuat PNG", "Silakan gunakan tombol Cetak Sertifikat (Simpan sebagai PDF).", "error");
+        }
+      }
+    }
+
+    // Unduh Sertifikat sebagai file PDF langsung (via jsPDF)
+    async function downloadCertificatePDF(entry) {
+      if (!entry) return;
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        printCertificate(entry);
+        return;
+      }
+      Swal.fire({
+        title: "Membuat E-Sertifikat PDF...",
+        text: "Mohon tunggu sebentar.",
+        allowOutsideClick: false,
+        didOpen: () => Swal.showLoading()
+      });
+      try {
+        const outCanvas = await renderCertificateToCanvas(entry);
+        const imgData = outCanvas.toDataURL("image/jpeg", 0.94);
+        const isLandscape = outCanvas.width >= outCanvas.height;
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({
+          orientation: isLandscape ? "landscape" : "portrait",
+          unit: "mm",
+          format: "a4"
+        });
+        const pageW = pdf.internal.pageSize.getWidth();
+        const pageH = pdf.internal.pageSize.getHeight();
+        const imgAspect = outCanvas.width / outCanvas.height;
+        const pageAspect = pageW / pageH;
+
+        let drawW = pageW, drawH = pageH, ox = 0, oy = 0;
+        if (imgAspect >= pageAspect) {
+          drawH = pageW / imgAspect;
+          oy = (pageH - drawH) / 2;
+        } else {
+          drawW = pageH * imgAspect;
+          ox = (pageW - drawW) / 2;
+        }
+        pdf.addImage(imgData, "JPEG", ox, oy, drawW, drawH, undefined, "FAST");
+        pdf.save(`Sertifikat_Semnas_UNG_${sanitizeFilename(entry.nama)}.pdf`);
+        Swal.close();
+      } catch (err) {
+        Swal.close();
+        if (err.message === "CORS_BLOCKED" || err.name === "SecurityError") {
+          showCorsDownloadFallbackAlert(entry);
+        } else {
+          Swal.fire("Gagal Membuat PDF", "Silakan gunakan tombol Cetak Sertifikat lalu pilih Simpan sebagai PDF.", "error");
+        }
+      }
+    }
+
+    // =========================================================================
+    // 7. DATA DEMO & SIGNATURE PAD
+    // =========================================================================
+    function getDemoData() {
+      const saved = localStorage.getItem(DEMO_STORAGE_KEY);
+      if (saved) return JSON.parse(saved);
+      const initial = [
+        {
+          timestamp: "30/12/2026 08:05:12 WITA",
+          id: "SEMNAS-UNG-0001",
+          nama: "Dr. Ahmad Fauzi, M.Pd.",
+          instansi: "Universitas Negeri Gorontalo",
+          kategori: "Dosen",
+          whatsapp: "081234567801",
+          email: "ahmad.fauzi@ung.ac.id",
+          asal: "Gorontalo / Kota Gorontalo",
+          pertanyaan: "Bagaimana integrasi gamifikasi pada praktikum IPA daring?",
+          ttd: ""
+        },
+        {
+          timestamp: "30/12/2026 08:11:40 WITA",
+          id: "SEMNAS-UNG-0002",
+          nama: "Siti Rahmawati, S.Pd.",
+          instansi: "SMP Negeri 1 Gorontalo",
+          kategori: "Guru",
+          whatsapp: "082234567802",
+          email: "siti.rahma@guru.id",
+          asal: "Gorontalo / Bone Bolango",
+          pertanyaan: "Sangat bermanfaat untuk literasi sains siswa SMP.",
+          ttd: ""
+        }
+      ];
+      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(initial));
+      return initial;
+    }
+
+    const canvas = document.getElementById("signature-pad");
+    const ctx = canvas.getContext("2d");
+    let isDrawing = false;
+    let hasSigned = false;
+    let lastCanvasWidth = 0;
+
+    function resizeCanvas(force = false) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      if (!force && Math.abs(rect.width - lastCanvasWidth) < 2) return;
+
+      const tempImg = hasSigned ? canvas.toDataURL("image/png") : null;
+      lastCanvasWidth = rect.width;
+
+      const ratio = Math.max(window.devicePixelRatio || 1, 1);
+      canvas.width = rect.width * ratio;
+      canvas.height = rect.height * ratio;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.scale(ratio, ratio);
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#0D244F";
+
+      if (tempImg) {
+        const img = new Image();
+        img.onload = () => ctx.drawImage(img, 0, 0, rect.width, rect.height);
+        img.src = tempImg;
+      }
+    }
+    window.addEventListener("resize", () => resizeCanvas(false));
+    setTimeout(() => resizeCanvas(true), 50);
+
+    function getCompressedSignature() {
+      const offscreen = document.createElement("canvas");
+      offscreen.width = 300;
+      offscreen.height = 120;
+      const offCtx = offscreen.getContext("2d");
+      offCtx.fillStyle = "#FFFFFF";
+      offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
+      offCtx.drawImage(canvas, 0, 0, offscreen.width, offscreen.height);
+      return offscreen.toDataURL("image/jpeg", 0.72);
+    }
+
+    async function postWithRetry(url, payload, maxRetries = 3) {
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            redirect: "follow",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return await res.json();
+        } catch (err) {
+          if (attempt === maxRetries) throw err;
+          const delay = 1500 + Math.floor(Math.random() * 1500);
+          Swal.update({
+            text: `Antrean peserta sedang padat. Mencoba mengirim ulang (${attempt}/${maxRetries - 1})...`
+          });
+          await new Promise((r) => setTimeout(r, delay));
+        }
+      }
+    }
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function startDraw(e) {
+      e.preventDefault();
+      isDrawing = true;
+      hasSigned = true;
+      const pos = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+    }
+    function moveDraw(e) {
+      if (!isDrawing) return;
+      e.preventDefault();
+      const pos = getPos(e);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+    }
+    function endDraw() { isDrawing = false; }
+
+    canvas.addEventListener("mousedown", startDraw);
+    canvas.addEventListener("mousemove", moveDraw);
+    window.addEventListener("mouseup", endDraw);
+    canvas.addEventListener("touchstart", startDraw, { passive: false });
+    canvas.addEventListener("touchmove", moveDraw, { passive: false });
+    canvas.addEventListener("touchend", endDraw);
+
+    document.getElementById("clear-sig").addEventListener("click", () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      hasSigned = false;
+    });
+
+    // =========================================================================
+    // 8. TAMPILAN BUKTI HADIR & SUBMIT ABSENSI
+    // =========================================================================
+    async function showReceipt(data) {
+      currentReceiptData = data;
+      document.getElementById("card-id").textContent = data.id;
+      document.getElementById("card-nama").textContent = data.nama;
+      document.getElementById("card-instansi").textContent = data.instansi;
+      document.getElementById("card-kategori").textContent = data.kategori;
+      document.getElementById("card-time").textContent = data.timestamp;
+
+      document.getElementById("form-section").classList.add("hidden");
+      document.getElementById("admin-section").classList.add("hidden");
+      document.getElementById("admin-cert-section").classList.add("hidden");
+      document.getElementById("receipt-section").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+
+      if (document.fonts && document.fonts.ready) {
+        try { await document.fonts.ready; } catch (_) {}
+      }
+
+      if (!certTemplate.src) {
+        await loadCertificateTemplate();
+      } else {
+        syncAllCertViews();
+      }
+    }
+
+    document.getElementById("absensi-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!hasSigned) {
+        Swal.fire("Tanda Tangan Kosong", "Silakan bubuhkan tanda tangan digital Anda terlebih dahulu.", "warning");
+        return;
+      }
+
+      const btnSubmit = document.getElementById("btn-submit");
+      btnSubmit.disabled = true;
+
+      const payload = {
+        nama: document.getElementById("nama").value.trim(),
+        instansi: document.getElementById("instansi").value.trim(),
+        kategori: document.getElementById("kategori").value,
+        whatsapp: document.getElementById("whatsapp").value.trim(),
+        email: document.getElementById("email").value.trim().toLowerCase(),
+        asal: document.getElementById("asal").value.trim(),
+        pertanyaan: document.getElementById("pertanyaan").value.trim() || "-",
+        ttd: getCompressedSignature()
+      };
+
+      Swal.fire({
+        title: "Menyimpan Daftar Hadir...",
+        text: "Mohon tunggu sebentar.",
+        allowOutsideClick: false,
+        didOpen: () => Swal.showLoading()
+      });
+
+      if (IS_DEMO_MODE) {
+        setTimeout(async () => {
+          btnSubmit.disabled = false;
+          const list = getDemoData();
+          const normWa = payload.whatsapp.replace(/[^0-9]/g, "");
+          const isDup = list.some(
+            (item) =>
+              item.email.toLowerCase() === payload.email ||
+              item.whatsapp.replace(/[^0-9]/g, "") === normWa
+          );
+          if (isDup) {
+            Swal.fire("Sudah Terdaftar", "Email atau Nomor WhatsApp ini sudah terdaftar dalam daftar hadir.", "info");
+            return;
+          }
+          const now = new Date();
+          const pad = (n) => String(n).padStart(2, "0");
+          const timestamp = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} WITA`;
+          const newEntry = {
+            ...payload,
+            timestamp,
+            id: "SEMNAS-UNG-" + String(list.length + 1).padStart(4, "0")
+          };
+          list.push(newEntry);
+          localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(list));
+          Swal.close();
+          await showReceipt(newEntry);
+          Swal.fire({
+            toast: true,
+            position: "top-end",
+            icon: "success",
+            title: "Absensi tersimpan! Sertifikat siap dicetak.",
+            showConfirmButton: false,
+            timer: 3000
+          });
+        }, 450);
+        return;
+      }
+
+      try {
+        const result = await postWithRetry(GAS_URL, payload, 3);
+        if (result.status === "success") {
+          Swal.close();
+          await showReceipt(result.data);
+          Swal.fire({
+            toast: true,
+            position: "top-end",
+            icon: "success",
+            title: "Absensi tersimpan! Sertifikat siap dicetak.",
+            showConfirmButton: false,
+            timer: 3000
+          });
+        } else if (result.status === "duplicate") {
+          Swal.fire("Sudah Terdaftar", result.message, "info");
+        } else {
+          Swal.fire("Gagal", result.message || "Terjadi kesalahan saat menyimpan data.", "error");
+        }
+      } catch (err) {
+        Swal.fire("Koneksi Sibuk / Gagal", "Server sedang padat atau koneksi terputus. Silakan tekan tombol Kirim sekali lagi.", "error");
+      } finally {
+        btnSubmit.disabled = false;
+      }
+    });
+
+    // Event Tombol Sertifikat pada halaman Bukti Kehadiran
+    document.getElementById("btn-print-certificate").addEventListener("click", () => printCertificate(currentReceiptData));
+    document.getElementById("btn-download-cert-pdf").addEventListener("click", () => downloadCertificatePDF(currentReceiptData));
+    document.getElementById("btn-download-cert-png").addEventListener("click", () => downloadCertificatePNG(currentReceiptData));
+
+    // Unduh Bukti Kehadiran PNG
+    document.getElementById("btn-download-card").addEventListener("click", async () => {
+      try {
+        const card = document.getElementById("attendance-card");
+        const canvasImg = await html2canvas(card, { scale: 2, useCORS: true });
+        const link = document.createElement("a");
+        link.download = `Bukti_Hadir_${document.getElementById("card-id").textContent}.png`;
+        link.href = canvasImg.toDataURL("image/png");
+        link.click();
+      } catch (err) {
+        Swal.fire("Gagal", "Tidak dapat mengunduh kartu bukti kehadiran.", "error");
+      }
+    });
+
+    document.getElementById("btn-back-form").addEventListener("click", () => {
+      document.getElementById("absensi-form").reset();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      hasSigned = false;
+      document.getElementById("receipt-section").classList.add("hidden");
+      document.getElementById("form-section").classList.remove("hidden");
+      setTimeout(() => resizeCanvas(true), 50);
+    });
+
+    // =========================================================================
+    // 9. DASHBOARD ADMIN & MODAL CETAK SERTIFIKAT PESERTA
+    // =========================================================================
+    document.getElementById("btn-open-admin").addEventListener("click", async () => {
+      const { value: password } = await Swal.fire({
+        title: "Login Admin",
+        input: "password",
+        inputPlaceholder: "Masukkan password (UNG2026)",
+        confirmButtonColor: "#0D244F",
+        showCancelButton: true
+      });
+      if (password === ADMIN_PASSWORD) {
+        document.getElementById("form-section").classList.add("hidden");
+        document.getElementById("receipt-section").classList.add("hidden");
+        document.getElementById("admin-cert-section").classList.add("hidden");
+        document.getElementById("admin-section").classList.remove("hidden");
+        loadAdminData();
+      } else if (password !== undefined) {
+        Swal.fire("Akses Ditolak", "Password salah.", "error");
+      }
+    });
+
+    document.getElementById("btn-close-admin").addEventListener("click", () => {
+      document.getElementById("admin-section").classList.add("hidden");
+      document.getElementById("admin-cert-section").classList.add("hidden");
+      document.getElementById("form-section").classList.remove("hidden");
+      setTimeout(() => resizeCanvas(true), 50);
+    });
+
+    document.getElementById("btn-refresh-admin").addEventListener("click", loadAdminData);
+
+    async function loadAdminData() {
+      const tbody = document.getElementById("admin-table-body");
+      if (IS_DEMO_MODE) {
+        adminData = getDemoData();
+        renderStats();
+        renderTable();
+        return;
+      }
+
+      tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-gray-500">Mengambil data dari Google Sheets...</td></tr>`;
+      try {
+        const res = await fetch(GAS_URL);
+        const result = await res.json();
+        if (result.status === "success") {
+          adminData = result.data || [];
+          renderStats();
+          renderTable();
+        } else {
+          tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-red-500">Gagal memuat data.</td></tr>`;
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-red-500">Koneksi ke Apps Script gagal.</td></tr>`;
+      }
+    }
+
+    function renderStats() {
+      const counts = { Total: adminData.length };
+      adminData.forEach((item) => {
+        counts[item.kategori] = (counts[item.kategori] || 0) + 1;
+      });
+      const statsEl = document.getElementById("admin-stats");
+      statsEl.innerHTML = Object.entries(counts)
+        .map(
+          ([label, val]) => `
+        <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 ${label === "Total" ? "border-gold" : "border-navy"}">
+          <p class="text-xs text-gray-500 font-semibold">${escapeHtml(label)}</p>
+          <p class="text-2xl font-bold text-navy mt-1">${val}</p>
+        </div>`
+        )
+        .join("");
+    }
+
+    function getFilteredData() {
+      const q = document.getElementById("admin-search").value.toLowerCase();
+      const kat = document.getElementById("admin-filter-kategori").value;
+      return adminData.filter((item) => {
+        const matchQ =
+          !q ||
+          (item.nama || "").toLowerCase().includes(q) ||
+          (item.instansi || "").toLowerCase().includes(q) ||
+          (item.email || "").toLowerCase().includes(q) ||
+          (item.asal || "").toLowerCase().includes(q);
+        const matchKat = !kat || item.kategori === kat;
+        return matchQ && matchKat;
+      });
+    }
+
+    function renderTable() {
+      const filtered = getFilteredData();
+      const tbody = document.getElementById("admin-table-body");
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-gray-400">Belum ada data peserta.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filtered
+        .map(
+          (item, idx) => `
+        <tr class="hover:bg-gray-50">
+          <td class="p-3 font-semibold">${idx + 1}</td>
+          <td class="p-3">
+            <div class="font-bold text-navy">${escapeHtml(item.id)}</div>
+            <div class="text-xs text-gray-500">${escapeHtml(item.timestamp)}</div>
+          </td>
+          <td class="p-3">
+            <div class="font-semibold">${escapeHtml(item.nama)}</div>
+            <div class="text-xs text-gray-500">${escapeHtml(item.email)}</div>
+          </td>
+          <td class="p-3">
+            <div>${escapeHtml(item.instansi)}</div>
+            <div class="text-xs text-gray-500">${escapeHtml(item.asal)}</div>
+          </td>
+          <td class="p-3"><span class="px-2 py-0.5 bg-blue-50 text-navy rounded font-semibold text-xs">${escapeHtml(item.kategori)}</span></td>
+          <td class="p-3">${escapeHtml(item.whatsapp)}</td>
+          <td class="p-3 text-center">
+            ${item.ttd ? `<img src="${item.ttd}" alt="TTD" class="h-10 mx-auto object-contain bg-white border rounded p-0.5" />` : '<span class="text-xs text-gray-400">-</span>'}
+          </td>
+          <td class="p-3 text-center">
+            <button type="button" data-cert-idx="${idx}"
+                    class="btn-row-cert bg-gold hover:bg-[#c19c2c] text-navy text-xs font-bold px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 whitespace-nowrap">
+              <i class="fa-solid fa-award"></i> Cetak
+            </button>
+          </td>
+        </tr>`
+        )
+        .join("");
+
+      tbody.querySelectorAll(".btn-row-cert").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const entry = filtered[Number(btn.dataset.certIdx)];
+          openAdminCertModal(entry);
+        });
+      });
+    }
+
+    function openAdminCertModal(entry) {
+      if (!entry) return;
+      modalCertEntry = entry;
+      document.getElementById("modal-cert-subtitle").textContent = `${entry.id} • ${entry.nama}`;
+      document.getElementById("admin-cert-modal").classList.remove("hidden");
+      syncAllCertViews();
+    }
+
+    document.getElementById("btn-close-cert-modal").addEventListener("click", () => {
+      document.getElementById("admin-cert-modal").classList.add("hidden");
+      modalCertEntry = null;
+    });
+    document.getElementById("btn-modal-print-cert").addEventListener("click", () => printCertificate(modalCertEntry));
+    document.getElementById("btn-modal-pdf-cert").addEventListener("click", () => downloadCertificatePDF(modalCertEntry));
+    document.getElementById("btn-modal-png-cert").addEventListener("click", () => downloadCertificatePNG(modalCertEntry));
+
+    document.getElementById("admin-search").addEventListener("input", renderTable);
+    document.getElementById("admin-filter-kategori").addEventListener("change", renderTable);
+
+    // Ekspor Excel
+    document.getElementById("btn-export-excel").addEventListener("click", () => {
+      const filtered = getFilteredData();
+      if (filtered.length === 0) {
+        Swal.fire("Data Kosong", "Tidak ada data untuk diekspor.", "info");
+        return;
+      }
+      const rows = filtered.map((item, idx) => ({
+        No: idx + 1,
+        "ID Registrasi": item.id,
+        "Waktu Absen": item.timestamp,
+        "Nama Lengkap": item.nama,
+        Instansi: item.instansi,
+        Kategori: item.kategori,
+        WhatsApp: item.whatsapp,
+        Email: item.email,
+        "Asal Daerah": item.asal,
+        "Pertanyaan/Kesan": item.pertanyaan
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Absensi Semnas");
+      XLSX.writeFile(wb, "Rekap_Absensi_Semnas_S3_IPA_UNG_2026.xlsx");
+    });
+
+    // Cetak PDF Daftar Hadir
+    document.getElementById("btn-print-pdf").addEventListener("click", () => {
+      const filtered = getFilteredData();
+      const printBody = document.getElementById("print-table-body");
+      printBody.innerHTML = filtered
+        .map(
+          (item, idx) => `
+        <tr>
+          <td style="text-align: center;">${idx + 1}</td>
+          <td><b>${escapeHtml(item.id)}</b><br/><span style="font-size:8pt;">${escapeHtml(item.timestamp)}</span></td>
+          <td>${escapeHtml(item.nama)}</td>
+          <td>${escapeHtml(item.instansi)}</td>
+          <td style="text-align: center;">${escapeHtml(item.kategori)}</td>
+          <td>${escapeHtml(item.asal)}</td>
+          <td style="text-align: center;">
+            ${item.ttd ? `<img src="${item.ttd}" style="height: 36px; max-width: 110px; object-fit: contain;" />` : ""}
+          </td>
+        </tr>`
+        )
+        .join("");
+
+      setDynamicPrintPageRule("@media print { @page { size: A4 landscape; margin: 12mm; } }");
+      document.body.classList.remove("print-mode-certificate");
+      document.body.classList.add("print-mode-attendance");
+      setTimeout(() => {
+        window.print();
+        setTimeout(clearPrintMode, 1200);
+      }, 150);
+    });
+
+    // =========================================================================
+    // 10. PANEL KALIBRASI & TEMPLATE SERTIFIKAT (ADMIN)
+    // =========================================================================
+    document.getElementById("btn-open-cert-config").addEventListener("click", async () => {
+      document.getElementById("admin-section").classList.add("hidden");
+      document.getElementById("admin-cert-section").classList.remove("hidden");
+      syncCalibrationControlsFromConfig();
+      if (!certTemplate.src) await loadCertificateTemplate();
+      syncAllCertViews();
+    });
+
+    document.getElementById("btn-back-to-admin").addEventListener("click", () => {
+      document.getElementById("admin-cert-section").classList.add("hidden");
+      document.getElementById("admin-section").classList.remove("hidden");
+    });
+
+    function syncCalibrationControlsFromConfig() {
+      const n = certConfig.nama;
+      const ins = certConfig.instansi;
+      const nom = certConfig.nomor;
+
+      document.getElementById("calib-drive-input").value =
+        `https://drive.google.com/file/d/${certConfig.driveFileId}/view?usp=drive_link`;
+      document.getElementById("calib-open-drive-link").href =
+        `https://drive.google.com/file/d/${certConfig.driveFileId}/view?usp=drive_link`;
+
+      document.getElementById("ctrl-nama-y").value = n.yPct;
+      document.getElementById("ctrl-nama-x").value = n.xPct;
+      document.getElementById("ctrl-nama-size").value = n.fontSize;
+      document.getElementById("ctrl-nama-maxw").value = n.maxWidthPct;
+      document.getElementById("ctrl-nama-font").value = n.fontFamily;
+      document.getElementById("ctrl-nama-transform").value = n.transform;
+      document.getElementById("ctrl-nama-bold").checked = Boolean(n.bold);
+      document.getElementById("ctrl-nama-italic").checked = Boolean(n.italic);
+      document.getElementById("ctrl-nama-color").value = n.color;
+
+      document.getElementById("val-nama-y").textContent = `${Number(n.yPct).toFixed(1)}%`;
+      document.getElementById("val-nama-x").textContent = `${Number(n.xPct).toFixed(1)}%`;
+      document.getElementById("val-nama-size").textContent = `${n.fontSize} px`;
+      document.getElementById("val-nama-maxw").textContent = `${n.maxWidthPct}%`;
+
+      document.getElementById("ctrl-instansi-enabled").checked = Boolean(ins.enabled);
+      document.getElementById("ctrl-instansi-y").value = ins.yPct;
+      document.getElementById("ctrl-instansi-size").value = ins.fontSize;
+      document.getElementById("ctrl-instansi-color").value = ins.color;
+      document.getElementById("ctrl-instansi-bold").checked = Boolean(ins.bold);
+      document.getElementById("ctrl-instansi-italic").checked = Boolean(ins.italic);
+      document.getElementById("val-instansi-y").textContent = `${Number(ins.yPct).toFixed(1)}%`;
+      document.getElementById("val-instansi-size").textContent = ins.fontSize;
+
+      document.getElementById("ctrl-nomor-enabled").checked = Boolean(nom.enabled);
+      document.getElementById("ctrl-nomor-format").value = nom.format;
+      document.getElementById("ctrl-nomor-y").value = nom.yPct;
+      document.getElementById("ctrl-nomor-size").value = nom.fontSize;
+      document.getElementById("ctrl-nomor-color").value = nom.color;
+      document.getElementById("ctrl-nomor-bold").checked = Boolean(nom.bold);
+      document.getElementById("val-nomor-y").textContent = `${Number(nom.yPct).toFixed(1)}%`;
+      document.getElementById("val-nomor-size").textContent = nom.fontSize;
+    }
+
+    function bindCalibrationInput(id, onChange) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("input", () => { onChange(el); syncAllCertViews(); });
+      el.addEventListener("change", () => { onChange(el); syncAllCertViews(); });
+    }
+
+    bindCalibrationInput("calib-sample-nama", () => {});
+    bindCalibrationInput("ctrl-nama-y", (el) => {
+      certConfig.nama.yPct = parseFloat(el.value);
+      document.getElementById("val-nama-y").textContent = `${certConfig.nama.yPct.toFixed(1)}%`;
+    });
+    bindCalibrationInput("ctrl-nama-x", (el) => {
+      certConfig.nama.xPct = parseFloat(el.value);
+      document.getElementById("val-nama-x").textContent = `${certConfig.nama.xPct.toFixed(1)}%`;
+    });
+    bindCalibrationInput("ctrl-nama-size", (el) => {
+      certConfig.nama.fontSize = parseInt(el.value, 10);
+      document.getElementById("val-nama-size").textContent = `${certConfig.nama.fontSize} px`;
+    });
+    bindCalibrationInput("ctrl-nama-maxw", (el) => {
+      certConfig.nama.maxWidthPct = parseInt(el.value, 10);
+      document.getElementById("val-nama-maxw").textContent = `${certConfig.nama.maxWidthPct}%`;
+    });
+    bindCalibrationInput("ctrl-nama-font", (el) => { certConfig.nama.fontFamily = el.value; });
+    bindCalibrationInput("ctrl-nama-transform", (el) => { certConfig.nama.transform = el.value; });
+    bindCalibrationInput("ctrl-nama-bold", (el) => { certConfig.nama.bold = el.checked; });
+    bindCalibrationInput("ctrl-nama-italic", (el) => { certConfig.nama.italic = el.checked; });
+    bindCalibrationInput("ctrl-nama-color", (el) => { certConfig.nama.color = el.value; });
+
+    document.querySelectorAll(".color-swatch").forEach((sw) => {
+      sw.addEventListener("click", () => {
+        certConfig.nama.color = sw.dataset.color;
+        document.getElementById("ctrl-nama-color").value = sw.dataset.color;
+        syncAllCertViews();
+      });
+    });
+
+    // Kontrol teks opsional
+    bindCalibrationInput("ctrl-instansi-enabled", (el) => { certConfig.instansi.enabled = el.checked; });
+    bindCalibrationInput("ctrl-instansi-y", (el) => {
+      certConfig.instansi.yPct = parseFloat(el.value);
+      document.getElementById("val-instansi-y").textContent = `${certConfig.instansi.yPct.toFixed(1)}%`;
+    });
+    bindCalibrationInput("ctrl-instansi-size", (el) => {
+      certConfig.instansi.fontSize = parseInt(el.value, 10);
+      document.getElementById("val-instansi-size").textContent = certConfig.instansi.fontSize;
+    });
+    bindCalibrationInput("ctrl-instansi-color", (el) => { certConfig.instansi.color = el.value; });
+    bindCalibrationInput("ctrl-instansi-bold", (el) => { certConfig.instansi.bold = el.checked; });
+    bindCalibrationInput("ctrl-instansi-italic", (el) => { certConfig.instansi.italic = el.checked; });
+
+    bindCalibrationInput("ctrl-nomor-enabled", (el) => { certConfig.nomor.enabled = el.checked; });
+    bindCalibrationInput("ctrl-nomor-format", (el) => { certConfig.nomor.format = el.value; });
+    bindCalibrationInput("ctrl-nomor-y", (el) => {
+      certConfig.nomor.yPct = parseFloat(el.value);
+      document.getElementById("val-nomor-y").textContent = `${certConfig.nomor.yPct.toFixed(1)}%`;
+    });
+    bindCalibrationInput("ctrl-nomor-size", (el) => {
+      certConfig.nomor.fontSize = parseInt(el.value, 10);
+      document.getElementById("val-nomor-size").textContent = certConfig.nomor.fontSize;
+    });
+    bindCalibrationInput("ctrl-nomor-color", (el) => { certConfig.nomor.color = el.value; });
+    bindCalibrationInput("ctrl-nomor-bold", (el) => { certConfig.nomor.bold = el.checked; });
+
+    document.getElementById("btn-center-nama").addEventListener("click", () => {
+      certConfig.nama.xPct = 50;
+      document.getElementById("ctrl-nama-x").value = 50;
+      document.getElementById("val-nama-x").textContent = "50.0%";
+      syncAllCertViews();
+    });
+
+    document.getElementById("btn-test-long-name").addEventListener("click", () => {
+      const input = document.getElementById("calib-sample-nama");
+      input.value =
+        input.value.length > 40
+          ? "Dr. Budi Santoso, S.Pd., M.Pd."
+          : "Prof. Dr. Ir. Eduart Wolok, S.T., M.T., IPU., ASEAN, Eng.";
+      syncAllCertViews();
+    });
+
+    document.getElementById("btn-test-print-cert").addEventListener("click", () => {
+      printCertificate({
+        id: "SEMNAS-UNG-0001",
+        nama: document.getElementById("calib-sample-nama").value || "Dr. Budi Santoso, S.Pd., M.Pd.",
+        instansi: "Universitas Negeri Gorontalo"
+      });
+    });
+
+    // Drag-and-drop interaktif di atas kanvas kalibrasi (mouse & touch)
+    (function setupCalibrationDrag() {
+      const stage = document.getElementById("calib-cert-stage");
+      const snapGuide = document.getElementById("calib-snap-x");
+      let activeLayerKey = null;
+      let activeEl = null;
+
+      function onPointerDown(e) {
+        const layerEl = e.target.closest(".cert-text-layer");
+        if (!layerEl || !layerEl.dataset.layer) return;
+        e.preventDefault();
+        activeLayerKey = layerEl.dataset.layer;
+        activeEl = layerEl;
+        activeEl.classList.add("is-dragging");
+        if (layerEl.setPointerCapture) layerEl.setPointerCapture(e.pointerId);
+      }
+
+      function onPointerMove(e) {
+        if (!activeLayerKey) return;
+        e.preventDefault();
+        const rect = stage.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        let xPct = ((e.clientX - rect.left) / rect.width) * 100;
+        let yPct = ((e.clientY - rect.top) / rect.height) * 100;
+        xPct = Math.min(95, Math.max(5, xPct));
+        yPct = Math.min(95, Math.max(5, yPct));
+
+        // Snap ke tengah horizontal jika dekat 50%
+        if (Math.abs(xPct - 50) < 1.1) {
+          xPct = 50;
+          snapGuide.classList.add("active");
+        } else {
+          snapGuide.classList.remove("active");
+        }
+
+        certConfig[activeLayerKey].xPct = Number(xPct.toFixed(1));
+        certConfig[activeLayerKey].yPct = Number(yPct.toFixed(1));
+        syncCalibrationControlsFromConfig();
+        syncAllCertViews();
+      }
+
+      function onPointerUp() {
+        if (!activeLayerKey) return;
+        if (activeEl) activeEl.classList.remove("is-dragging");
+        snapGuide.classList.remove("active");
+        activeLayerKey = null;
+        activeEl = null;
+      }
+
+      stage.addEventListener("pointerdown", onPointerDown);
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+    })();
+
+    // Muat ulang dari Google Drive
+    document.getElementById("btn-load-drive").addEventListener("click", async () => {
+      const raw = document.getElementById("calib-drive-input").value.trim();
+      const id = extractDriveFileId(raw);
+      if (!id) {
+        Swal.fire("Link Tidak Valid", "Pastikan memasukkan link berbagi Google Drive atau File ID yang benar.", "warning");
+        return;
+      }
+      certConfig.driveFileId = id;
+      saveLocalCertConfig(certConfig);
+      document.getElementById("calib-open-drive-link").href = `https://drive.google.com/file/d/${id}/view?usp=drive_link`;
+      Swal.fire({ title: "Memuat dari Google Drive...", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      await loadCertificateTemplate({ forceDrive: true });
+      Swal.close();
+    });
+
+    // Upload template lokal PNG / JPG / PDF
+    document.getElementById("calib-upload-input").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      Swal.fire({
+        title: "Memproses Template...",
+        text: file.type === "application/pdf" ? "Mengonversi halaman pertama PDF ke resolusi tinggi..." : "Membaca file gambar...",
+        allowOutsideClick: false,
+        didOpen: () => Swal.showLoading()
+      });
+
+      try {
+        let dataUrl = "";
+        let natW = 2000;
+        let natH = 1414;
+
+        if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+          const buf = await file.arrayBuffer();
+          const rendered = await renderPdfBytesToDataUrl(new Uint8Array(buf));
+          dataUrl = rendered.dataUrl;
+          natW = rendered.natW;
+          natH = rendered.natH;
+        } else {
+          dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const info = await probeImage(dataUrl, false, 8000);
+          natW = info.natW;
+          natH = info.natH;
+        }
+
+        await saveUploadedTemplateToIDB({
+          dataUrl,
+          natW,
+          natH,
+          fileName: file.name
+        });
+
+        certTemplate = {
+          src: dataUrl,
+          natW,
+          natH,
+          corsClean: true,
+          sourceType: "local",
+          statusLabel: `Aktif: File Upload (${file.name})`,
+          warningMsg: ""
+        };
+        syncAllCertViews();
+        Swal.fire("Berhasil!", "Template lokal berhasil dipasang. Unduhan PNG/PDF kini berjalan tajam tanpa batasan CORS.", "success");
+      } catch (err) {
+        Swal.fire("Gagal Memproses File", "Pastikan file berupa PNG, JPG, atau PDF yang tidak rusak.", "error");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    document.getElementById("btn-clear-uploaded-template").addEventListener("click", async () => {
+      await deleteUploadedTemplateFromIDB();
+      await loadCertificateTemplate({ forceDrive: true });
+      Swal.fire("Dihapus", "File upload lokal telah dihapus. Kembali memuat dari Google Drive.", "info");
+    });
+
+    document.getElementById("btn-use-fallback-template").addEventListener("click", async () => {
+      await loadCertificateTemplate({ useFallbackOnly: true });
+    });
+
+    // Simpan konfigurasi sertifikat (Lokal + Apps Script jika aktif)
+    document.getElementById("btn-save-cert-config").addEventListener("click", async () => {
+      certConfig.configVersion = CERT_CONFIG_VERSION;
+      saveLocalCertConfig(certConfig);
+      if (IS_DEMO_MODE) {
+        Swal.fire(
+          "Tersimpan di Browser Ini",
+          "Pengaturan posisi sertifikat telah disimpan. Jika ingin berlaku otomatis untuk semua peserta di perangkat berbeda, klik 'Salin JSON' untuk dipasang di file HTML atau hubungkan Google Apps Script.",
+          "success"
+        );
+        return;
+      }
+
+      Swal.fire({ title: "Menyimpan ke Server...", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      try {
+        const res = await postWithRetry(GAS_URL, {
+          action: "saveCertConfig",
+          password: ADMIN_PASSWORD,
+          config: certConfig
+        }, 2);
+        if (res.status === "success") {
+          Swal.fire("Tersimpan Global!", "Seluruh peserta sekarang otomatis menggunakan posisi nama sertifikat ini.", "success");
+        } else {
+          Swal.fire("Tersimpan Lokal", "Browser menyimpan konfigurasi, namun server belum mendukung penyimpanan certConfig (perbarui Kode Apps Script).", "info");
+        }
+      } catch (_) {
+        Swal.fire("Tersimpan Lokal", "Gagal terhubung ke server Apps Script, tetapi konfigurasi tersimpan di browser ini.", "warning");
+      }
+    });
+
+    // Salin JSON konfigurasi untuk ditempel ke DEFAULT_CERT_CONFIG
+    document.getElementById("btn-copy-cert-json").addEventListener("click", async () => {
+      const jsonText = JSON.stringify(certConfig, null, 2);
+      try {
+        await navigator.clipboard.writeText(jsonText);
+        Swal.fire("Disalin!", "JSON konfigurasi telah disalin ke clipboard. Anda dapat menempelkannya menggantikan isi DEFAULT_CERT_CONFIG di file HTML.", "success");
+      } catch (_) {
+        Swal.fire({
+          title: "Salin Manual JSON",
+          html: `<textarea readonly class="w-full h-56 p-2 text-xs font-mono border rounded">${escapeHtml(jsonText)}</textarea>`
+        });
+      }
+    });
+
+    // =========================================================================
+    // 11. MODAL PANDUAN & KODE GOOGLE APPS SCRIPT (TERMASUK PROXY DRIVE BEBAS CORS)
+    // =========================================================================
+    document.getElementById("btn-show-gas-code").addEventListener("click", () => {
+      const gasSnippet = `// === KODE GOOGLE APPS SCRIPT (Code.gs) - ABSENSI & E-SERTIFIKAT UNG 2026 ===
+const SHEET_NAME = "Absensi";
+const DEFAULT_CERT_FILE_ID = "${certConfig.driveFileId}";
+const ADMIN_PASS = "${ADMIN_PASSWORD}";
+
+function doGet(e) {
+  const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : "";
+
+  // 1. Endpoint Pengambil Template Sertifikat Google Drive (Bebas CORS!)
+  if (action === "certTemplate") {
+    try {
+      const fileId = (e.parameter.fileId || DEFAULT_CERT_FILE_ID).trim();
+      const file = DriveApp.getFileById(fileId);
+      const blob = file.getBlob();
+      return jsonResponse({
+        status: "success",
+        fileName: file.getName(),
+        mimeType: blob.getContentType(),
+        base64: Utilities.base64Encode(blob.getBytes())
+      });
+    } catch (err) {
+      return jsonResponse({ status: "error", message: err.toString() });
+    }
+  }
+
+  // 2. Endpoint Konfigurasi Posisi Nama Sertifikat
+  if (action === "certConfig") {
+    const raw = PropertiesService.getScriptProperties().getProperty("CERT_CONFIG");
+    return jsonResponse({ status: "success", config: raw ? JSON.parse(raw) : null });
+  }
+
+  // 3. Ambil Data Rekap Absensi untuk Dashboard Admin
+  const sheet = getOrCreateSheet();
+  const rows = sheet.getDataRange().getValues();
+  if (rows.length <= 1) return jsonResponse({ status: "success", data: [] });
+  const data = rows.slice(1).map(r => ({
+    timestamp: r[0], id: r[1], nama: r[2], instansi: r[3], kategori: r[4],
+    whatsapp: r[5], email: r[6], asal: r[7], pertanyaan: r[8], ttd: r[9]
+  }));
+  return jsonResponse({ status: "success", data });
+}
+
+function doPost(e) {
+  const payload = JSON.parse(e.postData.contents || "{}");
+
+  // Simpan Kalibrasi Posisi Sertifikat dari Panel Admin
+  if (payload.action === "saveCertConfig") {
+    if (payload.password !== ADMIN_PASS) return jsonResponse({ status: "error", message: "Akses ditolak." });
+    PropertiesService.getScriptProperties().setProperty("CERT_CONFIG", JSON.stringify(payload.config));
+    return jsonResponse({ status: "success" });
+  }
+
+  // Simpan Data Kehadiran dengan LockService Anti-Bentrok
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sheet = getOrCreateSheet();
+    const values = sheet.getDataRange().getValues();
+    const normWa = String(payload.whatsapp || "").replace(/[^0-9]/g, "");
+    const emailLower = String(payload.email || "").trim().toLowerCase();
+
+    for (let i = 1; i < values.length; i++) {
+      const rowWa = String(values[i][5] || "").replace(/[^0-9]/g, "");
+      const rowEmail = String(values[i][6] || "").trim().toLowerCase();
+      if ((emailLower && rowEmail === emailLower) || (normWa && rowWa === normWa)) {
+        return jsonResponse({ status: "duplicate", message: "Email atau WhatsApp sudah terdaftar." });
+      }
+    }
+
+    const id = "SEMNAS-UNG-" + String(values.length).padStart(4, "0");
+    const ts = Utilities.formatDate(new Date(), "Asia/Makassar", "dd/MM/yyyy HH:mm:ss") + " WITA";
+    sheet.appendRow([ts, id, payload.nama, payload.instansi, payload.kategori, payload.whatsapp, emailLower, payload.asal, payload.pertanyaan, payload.ttd]);
+    return jsonResponse({ status: "success", data: { ...payload, id, timestamp: ts } });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getOrCreateSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_NAME);
+    sh.appendRow(["Waktu", "ID", "Nama", "Instansi", "Kategori", "WhatsApp", "Email", "Asal", "Pertanyaan", "TTD"]);
+  }
+  return sh;
+}
+
+function jsonResponse(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+      Swal.fire({
+        title: "Kode Google Apps Script (Backend)",
+        width: 720,
+        html: `
+          <div class="text-left text-xs text-gray-600 mb-2">
+            Pasang kode ini di Google Spreadsheet → <b>Ekstensi → Apps Script</b>, lalu <b>Deploy → Web App</b> (Execute as: <i>Me</i>, Who has access: <i>Anyone</i>). Dengan kode ini, file sertifikat Google Drive Anda otomatis terbaca tajam oleh <b>semua peserta</b> tanpa kendala CORS.
+          </div>
+          <textarea id="gas-code-textarea" readonly class="w-full h-72 p-3 text-[11px] font-mono bg-gray-900 text-emerald-300 rounded-lg border border-gray-700">${escapeHtml(gasSnippet)}</textarea>
+        `,
+        showCancelButton: true,
+        confirmButtonColor: "#0D244F",
+        confirmButtonText: "Salin Kode",
+        cancelButtonText: "Tutup"
+      }).then(async (res) => {
+        if (res.isConfirmed) {
+          try {
+            await navigator.clipboard.writeText(gasSnippet);
+            Swal.fire("Disalin!", "Kode Apps Script siap ditempel ke Code.gs.", "success");
+          } catch (_) {
+            Swal.fire("Info", "Silakan seleksi teks lalu tekan Ctrl+C untuk menyalin.", "info");
+          }
+        }
+      });
+    });
+
+    // =========================================================================
+    // 12. INISIALISASI SAAT HALAMAN DIBUKA
+    // =========================================================================
+    (async function initApp() {
+      syncCalibrationControlsFromConfig();
+      await syncCertConfigFromServer();
+      await loadCertificateTemplate();
+    })();
+  </script>
+</body>
+</html>
